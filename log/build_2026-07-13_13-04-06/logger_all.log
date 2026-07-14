@@ -1,0 +1,126 @@
+[0.090s] DEBUG:colcon:Command line arguments: ['/usr/bin/colcon', 'build', '--packages-select', 'bridge_foxglove']
+[0.090s] DEBUG:colcon:Parsed command line arguments: Namespace(log_base=None, log_level=None, verb_name='build', build_base='build', install_base='install', merge_install=False, symlink_install=False, test_result_base=None, continue_on_error=False, executor='parallel', parallel_workers=16, event_handlers=None, ignore_user_meta=False, metas=['./colcon.meta'], base_paths=['.'], packages_ignore=None, packages_ignore_regex=None, paths=None, packages_up_to=None, packages_up_to_regex=None, packages_above=None, packages_above_and_dependencies=None, packages_above_depth=None, packages_select_by_dep=None, packages_skip_by_dep=None, packages_skip_up_to=None, packages_select_build_failed=False, packages_skip_build_finished=False, packages_select_test_failures=False, packages_skip_test_passed=False, packages_select=['bridge_foxglove'], packages_skip=None, packages_select_regex=None, packages_skip_regex=None, packages_start=None, packages_end=None, cmake_args=None, cmake_target=None, cmake_target_skip_unavailable=False, cmake_clean_cache=False, cmake_clean_first=False, cmake_force_configure=False, ament_cmake_args=None, catkin_cmake_args=None, catkin_skip_building_tests=False, verb_parser=<colcon_defaults.argument_parser.defaults.DefaultArgumentsDecorator object at 0x7f500ff00530>, verb_extension=<colcon_core.verb.build.BuildVerb object at 0x7f5010b1f4a0>, main=<bound method BuildVerb.main of <colcon_core.verb.build.BuildVerb object at 0x7f5010b1f4a0>>)
+[0.121s] Level 1:colcon.colcon_core.package_discovery:discover_packages(colcon_meta) check parameters
+[0.122s] Level 1:colcon.colcon_core.package_discovery:discover_packages(recursive) check parameters
+[0.122s] Level 1:colcon.colcon_core.package_discovery:discover_packages(ignore) check parameters
+[0.122s] Level 1:colcon.colcon_core.package_discovery:discover_packages(path) check parameters
+[0.122s] Level 1:colcon.colcon_core.package_discovery:discover_packages(colcon_meta) discover
+[0.122s] Level 1:colcon.colcon_core.package_discovery:discover_packages(recursive) discover
+[0.122s] INFO:colcon.colcon_core.package_discovery:Crawling recursively for packages in '/home/ignacio/Workspace/UAV_lab/Code/ros2_fox'
+[0.122s] Level 1:colcon.colcon_core.package_identification:_identify(.) by extensions ['ignore', 'ignore_ament_install']
+[0.122s] Level 1:colcon.colcon_core.package_identification:_identify(.) by extension 'ignore'
+[0.122s] Level 1:colcon.colcon_core.package_identification:_identify(.) by extension 'ignore_ament_install'
+[0.122s] Level 1:colcon.colcon_core.package_identification:_identify(.) by extensions ['colcon_pkg']
+[0.122s] Level 1:colcon.colcon_core.package_identification:_identify(.) by extension 'colcon_pkg'
+[0.122s] Level 1:colcon.colcon_core.package_identification:_identify(.) by extensions ['colcon_meta']
+[0.122s] Level 1:colcon.colcon_core.package_identification:_identify(.) by extension 'colcon_meta'
+[0.122s] Level 1:colcon.colcon_core.package_identification:_identify(.) by extensions ['ros']
+[0.122s] Level 1:colcon.colcon_core.package_identification:_identify(.) by extension 'ros'
+[0.148s] Level 1:colcon.colcon_core.package_identification:_identify(.) by extensions ['cmake', 'python']
+[0.148s] Level 1:colcon.colcon_core.package_identification:_identify(.) by extension 'cmake'
+[0.148s] Level 1:colcon.colcon_core.package_identification:_identify(.) by extension 'python'
+[0.148s] Level 1:colcon.colcon_core.package_identification:_identify(.) by extensions ['python_setup_py']
+[0.148s] Level 1:colcon.colcon_core.package_identification:_identify(.) by extension 'python_setup_py'
+[0.148s] Level 1:colcon.colcon_core.package_identification:_identify(build) by extensions ['ignore', 'ignore_ament_install']
+[0.148s] Level 1:colcon.colcon_core.package_identification:_identify(build) by extension 'ignore'
+[0.148s] Level 1:colcon.colcon_core.package_identification:_identify(build) ignored
+[0.148s] Level 1:colcon.colcon_core.package_identification:_identify(install) by extensions ['ignore', 'ignore_ament_install']
+[0.148s] Level 1:colcon.colcon_core.package_identification:_identify(install) by extension 'ignore'
+[0.148s] Level 1:colcon.colcon_core.package_identification:_identify(install) ignored
+[0.148s] Level 1:colcon.colcon_core.package_identification:_identify(log) by extensions ['ignore', 'ignore_ament_install']
+[0.148s] Level 1:colcon.colcon_core.package_identification:_identify(log) by extension 'ignore'
+[0.148s] Level 1:colcon.colcon_core.package_identification:_identify(log) ignored
+[0.148s] Level 1:colcon.colcon_core.package_identification:_identify(src) by extensions ['ignore', 'ignore_ament_install']
+[0.149s] Level 1:colcon.colcon_core.package_identification:_identify(src) by extension 'ignore'
+[0.149s] Level 1:colcon.colcon_core.package_identification:_identify(src) by extension 'ignore_ament_install'
+[0.149s] Level 1:colcon.colcon_core.package_identification:_identify(src) by extensions ['colcon_pkg']
+[0.149s] Level 1:colcon.colcon_core.package_identification:_identify(src) by extension 'colcon_pkg'
+[0.149s] Level 1:colcon.colcon_core.package_identification:_identify(src) by extensions ['colcon_meta']
+[0.149s] Level 1:colcon.colcon_core.package_identification:_identify(src) by extension 'colcon_meta'
+[0.149s] Level 1:colcon.colcon_core.package_identification:_identify(src) by extensions ['ros']
+[0.149s] Level 1:colcon.colcon_core.package_identification:_identify(src) by extension 'ros'
+[0.149s] Level 1:colcon.colcon_core.package_identification:_identify(src) by extensions ['cmake', 'python']
+[0.149s] Level 1:colcon.colcon_core.package_identification:_identify(src) by extension 'cmake'
+[0.149s] Level 1:colcon.colcon_core.package_identification:_identify(src) by extension 'python'
+[0.149s] Level 1:colcon.colcon_core.package_identification:_identify(src) by extensions ['python_setup_py']
+[0.149s] Level 1:colcon.colcon_core.package_identification:_identify(src) by extension 'python_setup_py'
+[0.149s] Level 1:colcon.colcon_core.package_identification:_identify(src/bridge_foxglove) by extensions ['ignore', 'ignore_ament_install']
+[0.149s] Level 1:colcon.colcon_core.package_identification:_identify(src/bridge_foxglove) by extension 'ignore'
+[0.149s] Level 1:colcon.colcon_core.package_identification:_identify(src/bridge_foxglove) by extension 'ignore_ament_install'
+[0.149s] Level 1:colcon.colcon_core.package_identification:_identify(src/bridge_foxglove) by extensions ['colcon_pkg']
+[0.149s] Level 1:colcon.colcon_core.package_identification:_identify(src/bridge_foxglove) by extension 'colcon_pkg'
+[0.149s] Level 1:colcon.colcon_core.package_identification:_identify(src/bridge_foxglove) by extensions ['colcon_meta']
+[0.149s] Level 1:colcon.colcon_core.package_identification:_identify(src/bridge_foxglove) by extension 'colcon_meta'
+[0.149s] Level 1:colcon.colcon_core.package_identification:_identify(src/bridge_foxglove) by extensions ['ros']
+[0.149s] Level 1:colcon.colcon_core.package_identification:_identify(src/bridge_foxglove) by extension 'ros'
+[0.151s] DEBUG:colcon.colcon_core.package_identification:Package 'src/bridge_foxglove' with type 'ros.ament_python' and name 'bridge_foxglove'
+[0.151s] Level 1:colcon.colcon_core.package_identification:_identify(src/px4_msgs) by extensions ['ignore', 'ignore_ament_install']
+[0.151s] Level 1:colcon.colcon_core.package_identification:_identify(src/px4_msgs) by extension 'ignore'
+[0.151s] Level 1:colcon.colcon_core.package_identification:_identify(src/px4_msgs) by extension 'ignore_ament_install'
+[0.151s] Level 1:colcon.colcon_core.package_identification:_identify(src/px4_msgs) by extensions ['colcon_pkg']
+[0.151s] Level 1:colcon.colcon_core.package_identification:_identify(src/px4_msgs) by extension 'colcon_pkg'
+[0.151s] Level 1:colcon.colcon_core.package_identification:_identify(src/px4_msgs) by extensions ['colcon_meta']
+[0.151s] Level 1:colcon.colcon_core.package_identification:_identify(src/px4_msgs) by extension 'colcon_meta'
+[0.152s] Level 1:colcon.colcon_core.package_identification:_identify(src/px4_msgs) by extensions ['ros']
+[0.152s] Level 1:colcon.colcon_core.package_identification:_identify(src/px4_msgs) by extension 'ros'
+[0.152s] DEBUG:colcon.colcon_core.package_identification:Package 'src/px4_msgs' with type 'ros.ament_cmake' and name 'px4_msgs'
+[0.152s] Level 1:colcon.colcon_core.package_discovery:discover_packages(recursive) using defaults
+[0.152s] Level 1:colcon.colcon_core.package_discovery:discover_packages(ignore) discover
+[0.152s] Level 1:colcon.colcon_core.package_discovery:discover_packages(ignore) using defaults
+[0.152s] Level 1:colcon.colcon_core.package_discovery:discover_packages(path) discover
+[0.152s] Level 1:colcon.colcon_core.package_discovery:discover_packages(path) using defaults
+[0.167s] INFO:colcon.colcon_core.package_selection:Skipping not selected package 'px4_msgs' in 'src/px4_msgs'
+[0.167s] Level 5:colcon.colcon_core.verb:set package 'bridge_foxglove' build argument 'cmake_args' from command line to 'None'
+[0.167s] Level 5:colcon.colcon_core.verb:set package 'bridge_foxglove' build argument 'cmake_target' from command line to 'None'
+[0.167s] Level 5:colcon.colcon_core.verb:set package 'bridge_foxglove' build argument 'cmake_target_skip_unavailable' from command line to 'False'
+[0.167s] Level 5:colcon.colcon_core.verb:set package 'bridge_foxglove' build argument 'cmake_clean_cache' from command line to 'False'
+[0.167s] Level 5:colcon.colcon_core.verb:set package 'bridge_foxglove' build argument 'cmake_clean_first' from command line to 'False'
+[0.168s] Level 5:colcon.colcon_core.verb:set package 'bridge_foxglove' build argument 'cmake_force_configure' from command line to 'False'
+[0.168s] Level 5:colcon.colcon_core.verb:set package 'bridge_foxglove' build argument 'ament_cmake_args' from command line to 'None'
+[0.168s] Level 5:colcon.colcon_core.verb:set package 'bridge_foxglove' build argument 'catkin_cmake_args' from command line to 'None'
+[0.168s] Level 5:colcon.colcon_core.verb:set package 'bridge_foxglove' build argument 'catkin_skip_building_tests' from command line to 'False'
+[0.168s] DEBUG:colcon.colcon_core.verb:Building package 'bridge_foxglove' with the following arguments: {'ament_cmake_args': None, 'build_base': '/home/ignacio/Workspace/UAV_lab/Code/ros2_fox/build/bridge_foxglove', 'catkin_cmake_args': None, 'catkin_skip_building_tests': False, 'cmake_args': None, 'cmake_clean_cache': False, 'cmake_clean_first': False, 'cmake_force_configure': False, 'cmake_target': None, 'cmake_target_skip_unavailable': False, 'install_base': '/home/ignacio/Workspace/UAV_lab/Code/ros2_fox/install/bridge_foxglove', 'merge_install': False, 'path': '/home/ignacio/Workspace/UAV_lab/Code/ros2_fox/src/bridge_foxglove', 'symlink_install': False, 'test_result_base': None}
+[0.168s] INFO:colcon.colcon_core.executor:Executing jobs using 'parallel' executor
+[0.168s] DEBUG:colcon.colcon_parallel_executor.executor.parallel:run_until_complete
+[0.169s] INFO:colcon.colcon_ros.task.ament_python.build:Building ROS package in '/home/ignacio/Workspace/UAV_lab/Code/ros2_fox/src/bridge_foxglove' with build type 'ament_python'
+[0.169s] Level 1:colcon.colcon_core.shell:create_environment_hook('bridge_foxglove', 'ament_prefix_path')
+[0.170s] INFO:colcon.colcon_core.plugin_system:Skipping extension 'colcon_core.shell.bat': Not used on non-Windows systems
+[0.170s] INFO:colcon.colcon_core.shell:Creating environment descriptor '/home/ignacio/Workspace/UAV_lab/Code/ros2_fox/install/bridge_foxglove/share/bridge_foxglove/hook/ament_prefix_path.dsv'
+[0.171s] INFO:colcon.colcon_core.shell:Creating environment hook '/home/ignacio/Workspace/UAV_lab/Code/ros2_fox/install/bridge_foxglove/share/bridge_foxglove/hook/ament_prefix_path.sh'
+[0.171s] DEBUG:colcon.colcon_core.shell:Skip shell extension 'dsv' for command environment
+[0.372s] INFO:colcon.colcon_core.task.python.build:Building Python package in '/home/ignacio/Workspace/UAV_lab/Code/ros2_fox/src/bridge_foxglove'
+[0.372s] DEBUG:colcon.colcon_core.shell:Skip shell extension 'dsv' for command environment
+[0.870s] DEBUG:colcon.colcon_core.task.python.build:Available setuptools commands: install_scripts, rotate, install_data, symlink_data, install_headers, bdist_rpm, build, sdist, egg_info, develop, install_egg_info, compile_catalog, build_scripts, check, bdist_egg, build_py, install_lib, bdist_dumb, editable_wheel, init_catalog, alias, easy_install, install, update_catalog, bdist_wheel, build_clib, extract_messages, dist_info, setopt, saveopts, clean, bdist, build_ext
+[0.873s] DEBUG:colcon.colcon_core.event_handler.log_command:Invoking command in '/home/ignacio/Workspace/UAV_lab/Code/ros2_fox/src/bridge_foxglove': DEBUGINFOD_URLS=https://debuginfod.ubuntu.com PYTHONPATH=/home/ignacio/Workspace/UAV_lab/Code/ros2_fox/build/bridge_foxglove/prefix_override:/usr/lib/python3/dist-packages/colcon_core/task/python/colcon_distutils_commands:/home/ignacio/Workspace/UAV_lab/Code/ros2_fox/install/bridge_foxglove/lib/python3.12/site-packages:/home/ignacio/Workspace/UAV_lab/Code/ros2_fox/install/px4_msgs/lib/python3.12/site-packages:/home/ignacio/Workspace/UAV_lab/Code/ros2_fox/install/bridge_foxglove/lib/python3.12/site-packages:/opt/ros/jazzy/lib/python3.12/site-packages /usr/bin/python3 -W ignore:setup.py install is deprecated -W ignore:easy_install command is deprecated setup.py egg_info --egg-base ../../build/bridge_foxglove build --build-base /home/ignacio/Workspace/UAV_lab/Code/ros2_fox/build/bridge_foxglove/build install --record /home/ignacio/Workspace/UAV_lab/Code/ros2_fox/build/bridge_foxglove/install.log --install-scripts $base/lib/bridge_foxglove --single-version-externally-managed install_data
+[1.350s] DEBUG:colcon.colcon_core.event_handler.log_command:Invoked command in '/home/ignacio/Workspace/UAV_lab/Code/ros2_fox/src/bridge_foxglove' returned '0': DEBUGINFOD_URLS=https://debuginfod.ubuntu.com PYTHONPATH=/home/ignacio/Workspace/UAV_lab/Code/ros2_fox/build/bridge_foxglove/prefix_override:/usr/lib/python3/dist-packages/colcon_core/task/python/colcon_distutils_commands:/home/ignacio/Workspace/UAV_lab/Code/ros2_fox/install/bridge_foxglove/lib/python3.12/site-packages:/home/ignacio/Workspace/UAV_lab/Code/ros2_fox/install/px4_msgs/lib/python3.12/site-packages:/home/ignacio/Workspace/UAV_lab/Code/ros2_fox/install/bridge_foxglove/lib/python3.12/site-packages:/opt/ros/jazzy/lib/python3.12/site-packages /usr/bin/python3 -W ignore:setup.py install is deprecated -W ignore:easy_install command is deprecated setup.py egg_info --egg-base ../../build/bridge_foxglove build --build-base /home/ignacio/Workspace/UAV_lab/Code/ros2_fox/build/bridge_foxglove/build install --record /home/ignacio/Workspace/UAV_lab/Code/ros2_fox/build/bridge_foxglove/install.log --install-scripts $base/lib/bridge_foxglove --single-version-externally-managed install_data
+[1.352s] Level 1:colcon.colcon_core.environment:checking '/home/ignacio/Workspace/UAV_lab/Code/ros2_fox/install/bridge_foxglove' for CMake module files
+[1.353s] Level 1:colcon.colcon_core.environment:checking '/home/ignacio/Workspace/UAV_lab/Code/ros2_fox/install/bridge_foxglove' for CMake config files
+[1.353s] Level 1:colcon.colcon_core.environment:checking '/home/ignacio/Workspace/UAV_lab/Code/ros2_fox/install/bridge_foxglove/lib'
+[1.353s] Level 1:colcon.colcon_core.environment:checking '/home/ignacio/Workspace/UAV_lab/Code/ros2_fox/install/bridge_foxglove/bin'
+[1.353s] Level 1:colcon.colcon_core.environment:checking '/home/ignacio/Workspace/UAV_lab/Code/ros2_fox/install/bridge_foxglove/lib/pkgconfig/bridge_foxglove.pc'
+[1.354s] Level 1:colcon.colcon_core.environment:checking '/home/ignacio/Workspace/UAV_lab/Code/ros2_fox/install/bridge_foxglove/lib/python3.12/site-packages'
+[1.354s] Level 1:colcon.colcon_core.shell:create_environment_hook('bridge_foxglove', 'pythonpath')
+[1.354s] INFO:colcon.colcon_core.shell:Creating environment descriptor '/home/ignacio/Workspace/UAV_lab/Code/ros2_fox/install/bridge_foxglove/share/bridge_foxglove/hook/pythonpath.dsv'
+[1.354s] INFO:colcon.colcon_core.shell:Creating environment hook '/home/ignacio/Workspace/UAV_lab/Code/ros2_fox/install/bridge_foxglove/share/bridge_foxglove/hook/pythonpath.sh'
+[1.355s] Level 1:colcon.colcon_core.environment:checking '/home/ignacio/Workspace/UAV_lab/Code/ros2_fox/install/bridge_foxglove/bin'
+[1.355s] Level 1:colcon.colcon_core.environment:create_environment_scripts_only(bridge_foxglove)
+[1.355s] INFO:colcon.colcon_core.shell:Creating package descriptor '/home/ignacio/Workspace/UAV_lab/Code/ros2_fox/install/bridge_foxglove/share/bridge_foxglove/package.dsv'
+[1.355s] INFO:colcon.colcon_core.shell:Creating package script '/home/ignacio/Workspace/UAV_lab/Code/ros2_fox/install/bridge_foxglove/share/bridge_foxglove/package.sh'
+[1.356s] INFO:colcon.colcon_core.shell:Creating package script '/home/ignacio/Workspace/UAV_lab/Code/ros2_fox/install/bridge_foxglove/share/bridge_foxglove/package.bash'
+[1.356s] INFO:colcon.colcon_core.shell:Creating package script '/home/ignacio/Workspace/UAV_lab/Code/ros2_fox/install/bridge_foxglove/share/bridge_foxglove/package.zsh'
+[1.357s] Level 1:colcon.colcon_core.environment:create_file_with_runtime_dependencies(/home/ignacio/Workspace/UAV_lab/Code/ros2_fox/install/bridge_foxglove/share/colcon-core/packages/bridge_foxglove)
+[1.357s] DEBUG:colcon.colcon_parallel_executor.executor.parallel:closing loop
+[1.357s] DEBUG:colcon.colcon_parallel_executor.executor.parallel:loop closed
+[1.357s] DEBUG:colcon.colcon_parallel_executor.executor.parallel:run_until_complete finished with '0'
+[1.357s] DEBUG:colcon.colcon_core.event_reactor:joining thread
+[1.362s] INFO:colcon.colcon_core.plugin_system:Skipping extension 'colcon_notification.desktop_notification.terminal_notifier': Not used on non-Darwin systems
+[1.362s] INFO:colcon.colcon_core.plugin_system:Skipping extension 'colcon_notification.desktop_notification.win32': Not used on non-Windows systems
+[1.362s] INFO:colcon.colcon_notification.desktop_notification:Sending desktop notification using 'notify2'
+[1.372s] DEBUG:colcon.colcon_core.event_reactor:joined thread
+[1.373s] INFO:colcon.colcon_core.shell:Creating prefix script '/home/ignacio/Workspace/UAV_lab/Code/ros2_fox/install/local_setup.sh'
+[1.373s] INFO:colcon.colcon_core.shell:Creating prefix util module '/home/ignacio/Workspace/UAV_lab/Code/ros2_fox/install/_local_setup_util_sh.py'
+[1.374s] INFO:colcon.colcon_core.shell:Creating prefix chain script '/home/ignacio/Workspace/UAV_lab/Code/ros2_fox/install/setup.sh'
+[1.375s] INFO:colcon.colcon_core.shell:Creating prefix script '/home/ignacio/Workspace/UAV_lab/Code/ros2_fox/install/local_setup.bash'
+[1.376s] INFO:colcon.colcon_core.shell:Creating prefix chain script '/home/ignacio/Workspace/UAV_lab/Code/ros2_fox/install/setup.bash'
+[1.377s] INFO:colcon.colcon_core.shell:Creating prefix script '/home/ignacio/Workspace/UAV_lab/Code/ros2_fox/install/local_setup.zsh'
+[1.377s] INFO:colcon.colcon_core.shell:Creating prefix chain script '/home/ignacio/Workspace/UAV_lab/Code/ros2_fox/install/setup.zsh'

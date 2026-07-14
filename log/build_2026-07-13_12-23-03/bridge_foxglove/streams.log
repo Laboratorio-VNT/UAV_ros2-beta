@@ -1,0 +1,30 @@
+[0.802s] Invoking command in '/home/ignacio/Workspace/UAV_lab/Code/ros2_fox/src/bridge_foxglove': DEBUGINFOD_URLS=https://debuginfod.ubuntu.com PYTHONPATH=/home/ignacio/Workspace/UAV_lab/Code/ros2_fox/build/bridge_foxglove/prefix_override:/usr/lib/python3/dist-packages/colcon_core/task/python/colcon_distutils_commands:/home/ignacio/Workspace/UAV_lab/Code/ros2_fox/install/bridge_foxglove/lib/python3.12/site-packages:/home/ignacio/Workspace/UAV_lab/Code/ros2_fox/install/px4_msgs/lib/python3.12/site-packages:/home/ignacio/Workspace/UAV_lab/Code/ros2_fox/install/bridge_foxglove/lib/python3.12/site-packages:/opt/ros/jazzy/lib/python3.12/site-packages /usr/bin/python3 -W ignore:setup.py install is deprecated -W ignore:easy_install command is deprecated setup.py egg_info --egg-base ../../build/bridge_foxglove build --build-base /home/ignacio/Workspace/UAV_lab/Code/ros2_fox/build/bridge_foxglove/build install --record /home/ignacio/Workspace/UAV_lab/Code/ros2_fox/build/bridge_foxglove/install.log --install-scripts $base/lib/bridge_foxglove --single-version-externally-managed install_data
+[1.093s] running egg_info
+[1.115s] writing ../../build/bridge_foxglove/bridge_foxglove.egg-info/PKG-INFO
+[1.116s] writing dependency_links to ../../build/bridge_foxglove/bridge_foxglove.egg-info/dependency_links.txt
+[1.116s] writing entry points to ../../build/bridge_foxglove/bridge_foxglove.egg-info/entry_points.txt
+[1.116s] writing requirements to ../../build/bridge_foxglove/bridge_foxglove.egg-info/requires.txt
+[1.116s] writing top-level names to ../../build/bridge_foxglove/bridge_foxglove.egg-info/top_level.txt
+[1.161s] reading manifest file '../../build/bridge_foxglove/bridge_foxglove.egg-info/SOURCES.txt'
+[1.162s] writing manifest file '../../build/bridge_foxglove/bridge_foxglove.egg-info/SOURCES.txt'
+[1.162s] running build
+[1.162s] running build_py
+[1.162s] copying bridge_foxglove/odom_tf_broadcaster.py -> /home/ignacio/Workspace/UAV_lab/Code/ros2_fox/build/bridge_foxglove/build/lib/bridge_foxglove
+[1.163s] copying bridge_foxglove/gps_bridge.py -> /home/ignacio/Workspace/UAV_lab/Code/ros2_fox/build/bridge_foxglove/build/lib/bridge_foxglove
+[1.163s] copying bridge_foxglove/VehicleOdometry.py -> /home/ignacio/Workspace/UAV_lab/Code/ros2_fox/build/bridge_foxglove/build/lib/bridge_foxglove
+[1.163s] copying bridge_foxglove/__init__.py -> /home/ignacio/Workspace/UAV_lab/Code/ros2_fox/build/bridge_foxglove/build/lib/bridge_foxglove
+[1.164s] running install
+[1.169s] running install_lib
+[1.191s] copying /home/ignacio/Workspace/UAV_lab/Code/ros2_fox/build/bridge_foxglove/build/lib/bridge_foxglove/VehicleOdometry.py -> /home/ignacio/Workspace/UAV_lab/Code/ros2_fox/install/bridge_foxglove/lib/python3.12/site-packages/bridge_foxglove
+[1.191s] byte-compiling /home/ignacio/Workspace/UAV_lab/Code/ros2_fox/install/bridge_foxglove/lib/python3.12/site-packages/bridge_foxglove/VehicleOdometry.py to VehicleOdometry.cpython-312.pyc
+[1.191s] running install_data
+[1.191s] copying resource/bridge_foxglove -> /home/ignacio/Workspace/UAV_lab/Code/ros2_fox/install/bridge_foxglove/share/ament_index/resource_index/packages
+[1.192s] copying package.xml -> /home/ignacio/Workspace/UAV_lab/Code/ros2_fox/install/bridge_foxglove/share/bridge_foxglove
+[1.192s] running install_egg_info
+[1.215s] removing '/home/ignacio/Workspace/UAV_lab/Code/ros2_fox/install/bridge_foxglove/lib/python3.12/site-packages/bridge_foxglove-0.0.0-py3.12.egg-info' (and everything under it)
+[1.215s] Copying ../../build/bridge_foxglove/bridge_foxglove.egg-info to /home/ignacio/Workspace/UAV_lab/Code/ros2_fox/install/bridge_foxglove/lib/python3.12/site-packages/bridge_foxglove-0.0.0-py3.12.egg-info
+[1.216s] running install_scripts
+[1.335s] Installing gps_bridge script to /home/ignacio/Workspace/UAV_lab/Code/ros2_fox/install/bridge_foxglove/lib/bridge_foxglove
+[1.335s] Installing odom_tf_broadcaster script to /home/ignacio/Workspace/UAV_lab/Code/ros2_fox/install/bridge_foxglove/lib/bridge_foxglove
+[1.336s] writing list of installed files to '/home/ignacio/Workspace/UAV_lab/Code/ros2_fox/build/bridge_foxglove/install.log'
+[1.368s] Invoked command in '/home/ignacio/Workspace/UAV_lab/Code/ros2_fox/src/bridge_foxglove' returned '0': DEBUGINFOD_URLS=https://debuginfod.ubuntu.com PYTHONPATH=/home/ignacio/Workspace/UAV_lab/Code/ros2_fox/build/bridge_foxglove/prefix_override:/usr/lib/python3/dist-packages/colcon_core/task/python/colcon_distutils_commands:/home/ignacio/Workspace/UAV_lab/Code/ros2_fox/install/bridge_foxglove/lib/python3.12/site-packages:/home/ignacio/Workspace/UAV_lab/Code/ros2_fox/install/px4_msgs/lib/python3.12/site-packages:/home/ignacio/Workspace/UAV_lab/Code/ros2_fox/install/bridge_foxglove/lib/python3.12/site-packages:/opt/ros/jazzy/lib/python3.12/site-packages /usr/bin/python3 -W ignore:setup.py install is deprecated -W ignore:easy_install command is deprecated setup.py egg_info --egg-base ../../build/bridge_foxglove build --build-base /home/ignacio/Workspace/UAV_lab/Code/ros2_fox/build/bridge_foxglove/build install --record /home/ignacio/Workspace/UAV_lab/Code/ros2_fox/build/bridge_foxglove/install.log --install-scripts $base/lib/bridge_foxglove --single-version-externally-managed install_data

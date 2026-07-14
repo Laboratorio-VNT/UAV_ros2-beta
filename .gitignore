@@ -1,0 +1,3 @@
+# Ignorar configuración local y cachés de VS Code
+.vscode/
+**/.[vV]scode/
