@@ -1,12 +1,15 @@
 #!/bin/bash
 set -e
 SESSION="uav_sim"
-WS_DIR="$HOME/Workspace/UAV_lab/Code/ros2_fox"
-PX4_DIR="/home/ignacio/Workspace/UAV_lab/Dependencias/PX4-Autopilot"
+WS_DIR="$HOME/Workspace/UAV_lab/Code/UAV_ros2-beta"
+PX4_DIR="$HOME/Workspace/UAV_lab/dependencias/PX4-Autopilot"
 # Coordenadas de home para PX4 (Santiago, Chile)
 PX4_LAT="-33.4489"
 PX4_LON="-70.6693"
 PX4_ALT="520"
+
+echo "🔧 Ajustando límite de prioridad real-time (fix glibc tpp.c)..."
+sudo prlimit --pid=$$ --rtprio=99:99 2>/dev/null || echo "⚠️  No se pudo ajustar rtprio, PX4 podría fallar con glibc error"
 
 echo "🧹 Limpiando procesos anteriores..."
 tmux kill-session -t $SESSION 2>/dev/null || true
@@ -29,7 +32,7 @@ echo "✅ Limpieza completa. Levantando simulación..."
 tmux new-session -d -s $SESSION -n infra
 
 # Panel 0: PX4 + Gazebo (con home en Santiago, Chile, modelo con cámara, world forest)
-tmux send-keys -t $SESSION:infra.0 "cd $PX4_DIR && export PX4_HOME_LAT=$PX4_LAT && export PX4_HOME_LON=$PX4_LON && export PX4_HOME_ALT=$PX4_ALT && export PX4_GZ_WORLD=forest && make px4_sitl gz_x500_mono_cam" C-m
+tmux send-keys -t $SESSION:infra.0 "cd $PX4_DIR && export PX4_HOME_LAT=$PX4_LAT && export PX4_HOME_LON=$PX4_LON && export PX4_HOME_ALT=$PX4_ALT && export PX4_GZ_WORLD=default && make px4_sitl gz_x500_mono_cam" C-m
 
 # Panel 1: Micro XRCE-DDS Agent
 tmux split-window -h -t $SESSION:infra
@@ -37,7 +40,7 @@ tmux send-keys -t $SESSION:infra.1 "MicroXRCEAgent udp4 -p 8888" C-m
 
 # Panel 2: Foxglove bridge
 tmux split-window -v -t $SESSION:infra.1
-tmux send-keys -t $SESSION:infra.2 "source /opt/ros/jazzy/setup.bash && sleep 5 && ros2 launch foxglove_bridge foxglove_bridge_launch.xml" C-m
+tmux send-keys -t $SESSION:infra.2 "source /opt/ros/jazzy/setup.bash && source $WS_DIR/install/setup.bash && sleep 5 && ros2 launch foxglove_bridge foxglove_bridge_launch.xml" C-m
 
 # Panel 3: Camera bridge (Gazebo -> ROS2)
 tmux split-window -v -t $SESSION:infra.0

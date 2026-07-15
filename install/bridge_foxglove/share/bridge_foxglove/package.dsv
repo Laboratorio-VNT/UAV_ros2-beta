@@ -1,4 +1,0 @@
-source;share/bridge_foxglove/hook/pythonpath.dsv
-source;share/bridge_foxglove/hook/pythonpath.sh
-source;share/bridge_foxglove/hook/ament_prefix_path.dsv
-source;share/bridge_foxglove/hook/ament_prefix_path.sh

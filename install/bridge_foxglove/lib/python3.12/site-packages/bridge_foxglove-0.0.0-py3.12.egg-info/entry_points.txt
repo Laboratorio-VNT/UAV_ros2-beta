@@ -1,4 +1,0 @@
-[console_scripts]
-gps_bridge = bridge_foxglove.gps_bridge:main
-odom_tf_broadcaster = bridge_foxglove.odom_tf_broadcaster:main
-speed_bridge = bridge_foxglove.speed_bridge:main
