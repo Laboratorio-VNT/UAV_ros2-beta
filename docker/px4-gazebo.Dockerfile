@@ -10,6 +10,13 @@ ENV TZ=Etc/UTC
 WORKDIR /px4
 COPY --from=firmware . .
 
+# La imagen base ubuntu:24.04 es minimal: no trae sudo, lsb_release, git, etc.
+# que Tools/setup/ubuntu.sh asume que ya existen (los usa para detectar la
+# distro e instalar el resto de las dependencias vía apt).
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        sudo lsb-release ca-certificates git wget curl gnupg \
+    && rm -rf /var/lib/apt/lists/*
+
 # Instala toolchain de build + Gazebo Harmonic. --no-nuttx: no hace falta el
 # toolchain de ARM embebido, solo compilamos SITL (simulación).
 RUN bash ./Tools/setup/ubuntu.sh --no-nuttx || bash ./Tools/setup/ubuntu.sh
