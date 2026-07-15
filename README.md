@@ -27,26 +27,22 @@ UAV_lab/
 
 Si tu checkout tiene otra estructura, ajustá las rutas (`PX4_DIR`, `WS_DIR`) en [launch_sim.sh](launch_sim.sh).
 
-## 2. Clonar
+## 2. Clonar y armar la estructura
 
 ```sh
-mkdir -p ~/Workspace/UAV_lab/Code ~/Workspace/UAV_lab/dependencias
+mkdir -p ~/Workspace/UAV_lab/Code
 cd ~/Workspace/UAV_lab/Code
-git clone --recurse-submodules https://github.com/Laboratorio-VNT/UAV_ros2-beta.git
+git clone https://github.com/Laboratorio-VNT/UAV_ros2-beta.git
+cd UAV_ros2-beta
+./setup_workspace.sh
 ```
 
-Si ya clonaste sin `--recurse-submodules`:
-```sh
-cd UAV_ros2-beta
-git submodule update --init --recursive
-```
+[`setup_workspace.sh`](setup_workspace.sh) crea `~/Workspace/UAV_lab/dependencias/` y clona ahí `PX4-Autopilot` y `Micro-XRCE-DDS-Agent` (las rutas que espera [launch_sim.sh](launch_sim.sh)), y deja inicializado el submódulo `src/px4_msgs`. Es idempotente — correlo de nuevo cuando quieras, no pisa nada que ya esté clonado/sincronizado.
 
 ## 3. Instalar PX4-Autopilot (firmware + SITL)
 
 ```sh
-cd ~/Workspace/UAV_lab/dependencias
-git clone https://github.com/PX4/PX4-Autopilot.git --recursive
-cd PX4-Autopilot
+cd ~/Workspace/UAV_lab/dependencias/PX4-Autopilot
 bash ./Tools/setup/ubuntu.sh   # instala Gazebo Harmonic y dependencias de build
 make px4_sitl                  # build inicial, valida que todo compile
 ```
@@ -56,10 +52,7 @@ make px4_sitl                  # build inicial, valida que todo compile
 ## 4. Instalar Micro XRCE-DDS Agent
 
 ```sh
-cd ~/Workspace/UAV_lab/dependencias
-mkdir -p micro && cd micro
-git clone https://github.com/eProsima/Micro-XRCE-DDS-Agent.git
-cd Micro-XRCE-DDS-Agent
+cd ~/Workspace/UAV_lab/dependencias/micro/Micro-XRCE-DDS-Agent
 mkdir build && cd build
 cmake ..
 make
@@ -90,6 +83,8 @@ cp "$PX4_FW"/srv/*.srv "$PX4_MSGS"/srv/
 ```
 
 Esto deja `src/px4_msgs` con cambios locales sin commitear — es intencional, refleja tu propio firmware. No hace falta (ni conviene) pushear esos cambios al submódulo.
+
+> ⚠️ Una vez sincronizado, **no vuelvas a correr `git submodule update`** sobre `src/px4_msgs` (ni manualmente ni via `setup_workspace.sh` en un repo ya inicializado) — te va a pisar la sincronización y volver al commit pineado por el submódulo. Si te pasa, `cd src/px4_msgs && git log --oneline` para encontrar tu commit de sync y `git checkout <sha>`.
 
 ## 6. Build del workspace
 
