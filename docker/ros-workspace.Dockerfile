@@ -29,6 +29,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         ros-jazzy-ros-gz-bridge \
         ros-jazzy-robot-state-publisher \
         python3-colcon-common-extensions \
+        build-essential \
+        cmake \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /workspace
