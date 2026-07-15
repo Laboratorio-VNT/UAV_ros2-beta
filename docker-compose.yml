@@ -1,0 +1,88 @@
+name: uav-sim
+
+# Todos los servicios en network_mode: host -- ROS2/DDS y uXRCE-DDS dependen
+# de discovery por multicast, que no anda bien detrás del NAT que arma Docker
+# por defecto. Esto requiere Docker Engine sobre Linux (o WSL2 con Docker
+# instalado adentro de la distro, no Docker Desktop) -- ver README.
+
+x-ros-workspace: &ros-workspace-image
+  image: uav-ros2-workspace:latest
+  network_mode: host
+  restart: unless-stopped
+
+services:
+  micro-agent:
+    build:
+      context: .
+      dockerfile: docker/micro-agent.Dockerfile
+    image: uav-micro-agent:latest
+    network_mode: host
+    restart: unless-stopped
+
+  px4-gazebo:
+    build:
+      context: .
+      dockerfile: docker/px4-gazebo.Dockerfile
+      additional_contexts:
+        firmware: ../../dependencias/PX4-Autopilot
+    image: uav-px4-gazebo:latest
+    network_mode: host
+    environment:
+      - PX4_GZ_WORLD=${PX4_GZ_WORLD:-default}
+    ulimits:
+      rtprio: 99
+    cap_add:
+      - SYS_NICE
+    depends_on:
+      - micro-agent
+    restart: unless-stopped
+
+  foxglove-bridge:
+    <<: *ros-workspace-image
+    build:
+      context: .
+      dockerfile: docker/ros-workspace.Dockerfile
+      additional_contexts:
+        firmware: ../../dependencias/PX4-Autopilot
+    command: ["ros2", "launch", "foxglove_bridge", "foxglove_bridge_launch.xml"]
+    depends_on:
+      - micro-agent
+
+  camera-bridge:
+    <<: *ros-workspace-image
+    command:
+      - "ros2"
+      - "run"
+      - "ros_gz_bridge"
+      - "parameter_bridge"
+      - "/camera@sensor_msgs/msg/Image[gz.msgs.Image"
+      - "/camera_info@sensor_msgs/msg/CameraInfo[gz.msgs.CameraInfo"
+    depends_on:
+      - px4-gazebo
+
+  odom-tf-broadcaster:
+    <<: *ros-workspace-image
+    command: ["ros2", "run", "bridge_foxglove", "odom_tf_broadcaster"]
+    depends_on:
+      - px4-gazebo
+      - micro-agent
+
+  gps-bridge:
+    <<: *ros-workspace-image
+    command: ["ros2", "run", "bridge_foxglove", "gps_bridge"]
+    depends_on:
+      - px4-gazebo
+      - micro-agent
+
+  speed-bridge:
+    <<: *ros-workspace-image
+    command: ["ros2", "run", "bridge_foxglove", "speed_bridge"]
+    depends_on:
+      - px4-gazebo
+      - micro-agent
+
+  robot-state-publisher:
+    <<: *ros-workspace-image
+    command: ["ros2", "launch", "bridge_foxglove", "rsp.launch.py"]
+    depends_on:
+      - px4-gazebo
