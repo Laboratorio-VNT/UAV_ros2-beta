@@ -31,7 +31,7 @@ Esto corre Gazebo + PX4 SITL + ROS2 al mismo tiempo, es pesado:
 
 En vez de instalar ROS2, PX4-Autopilot y el Micro XRCE-DDS Agent a mano (pasos 0, 3, 4 y 6), podés usar `docker-compose.yml`, que arma un contenedor por cada proceso (el mismo split que antes vivía en paneles de `tmux`): `px4-gazebo`, `micro-agent`, `foxglove-bridge`, `camera-bridge`, y los 4 nodos de `bridge_foxglove`.
 
-> ⚠️ Esta parte la armamos sin poder compilar/probar el build acá (no había Docker disponible en el entorno donde se escribió). Los Dockerfiles siguen los patrones estándar para este stack, pero puede que necesiten algún ajuste al primer `docker compose build` real — si algo falla, guardá el error para arreglarlo.
+> ✅ Probado de punta a punta: los 8 servicios levantan, PX4 arranca sin crashear (a diferencia de la instalación nativa, que es más propensa al error de real-time priority), y GPS/velocidad/TF llegan a Foxglove. La cámara tiene una limitación conocida — ver más abajo.
 
 ### Qué sigue haciendo falta igual
 
@@ -74,7 +74,11 @@ Conectate desde Foxglove a `ws://localhost:8765` igual que en la instalación ma
 - **Mundo por defecto**: usa `PX4_GZ_WORLD=default` (liviano). Para cambiarlo, copiá `.env.example` a `.env` y editá la variable, o exportala antes de `docker compose up`.
 - **Prioridad real-time**: el servicio `px4-gazebo` pide `rtprio: 99` y `cap_add: SYS_NICE` en vez del `sudo prlimit` que usa `launch_sim.sh` — es el equivalente dentro de un contenedor, no necesita contraseña.
 - **Rebuild tras cambiar código**: si tocás `src/bridge_foxglove` o `src/px4_msgs`, `docker compose build` de nuevo antes de `up`.
-- **GPU**: por defecto usa renderizado por software (más lento pero portable). Si tenés GPU NVIDIA y el toolkit de contenedores instalado, se puede pasar con `--gpus all` — no lo configuramos acá porque agrega complejidad y no hace falta para ver los datos en Foxglove.
+- **GPU**: por defecto usa renderizado por software (Mesa/llvmpipe, forzado con `LIBGL_ALWAYS_SOFTWARE=1`) — más lento pero portable, y necesario porque sin GPU pasada al contenedor Gazebo no puede renderizar la cámara de otra forma. Si tenés GPU NVIDIA y el toolkit de contenedores instalado, se puede pasar con `--gpus all` en vez de esto.
+
+### Limitación conocida: la cámara no llega a `camera-bridge`
+
+El modelo `x500_mono_cam` trae un plugin propio de PX4 (`GstCameraSystem`) que intercepta el sensor de cámara y lo transmite por **GStreamer/RTP a `127.0.0.1:5600`** (el protocolo que usa QGroundControl para ver video), en vez de publicarlo en el tópico normal de Gazebo (`.../sensor/camera/image`) que `camera-bridge` (`ros_gz_bridge parameter_bridge`) espera escuchar. Por eso ese tópico nunca tiene publisher y el panel de imagen en Foxglove queda vacío — la cámara sí renderiza y sí transmite datos, solo que por otro canal. No es un problema introducido por Docker; es la configuración del modelo en sí. GPS, velocidad y TF no se ven afectados por esto.
 
 ---
 
