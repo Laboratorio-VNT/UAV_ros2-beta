@@ -27,8 +27,6 @@ services:
         firmware: ../../dependencias/PX4-Autopilot
     image: uav-px4-gazebo:latest
     network_mode: host
-    tty: true
-    stdin_open: true
     environment:
       - PX4_GZ_WORLD=${PX4_GZ_WORLD:-default}
     ulimits:
