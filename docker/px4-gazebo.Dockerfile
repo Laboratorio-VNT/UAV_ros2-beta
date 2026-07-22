@@ -41,6 +41,9 @@ ENV PX4_HOME_LAT=-33.4489
 ENV PX4_HOME_LON=-70.6693
 ENV PX4_HOME_ALT=520
 
+COPY docker/px4-entrypoint.sh /px4-entrypoint.sh
+RUN chmod +x /px4-entrypoint.sh
+
 EXPOSE 8888/udp
 
-CMD ["make", "px4_sitl_default", "gz_x500_mono_cam"]
+CMD ["/px4-entrypoint.sh"]
