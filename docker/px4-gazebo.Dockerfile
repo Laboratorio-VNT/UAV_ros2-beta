@@ -17,6 +17,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         sudo lsb-release ca-certificates git wget curl gnupg \
     && rm -rf /var/lib/apt/lists/*
 
+# Sin GPU pasada al contenedor, el sensor de cámara de Gazebo necesita un
+# rasterizador por software (Mesa/llvmpipe) para poder renderizar igual.
+# Sin esto, Gazebo puede quedar reintentando adquirir un contexto GL que
+# nunca va a existir, consumiendo CPU sin parar y sin publicar imagen.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        libgl1-mesa-dri libglx-mesa0 mesa-utils \
+    && rm -rf /var/lib/apt/lists/*
+
 # Instala toolchain de build + Gazebo Harmonic. --no-nuttx: no hace falta el
 # toolchain de ARM embebido, solo compilamos SITL (simulación).
 RUN bash ./Tools/setup/ubuntu.sh --no-nuttx || bash ./Tools/setup/ubuntu.sh
@@ -26,6 +34,8 @@ RUN bash ./Tools/setup/ubuntu.sh --no-nuttx || bash ./Tools/setup/ubuntu.sh
 RUN make px4_sitl_default
 
 ENV HEADLESS=1
+ENV LIBGL_ALWAYS_SOFTWARE=1
+ENV GALLIUM_DRIVER=llvmpipe
 ENV PX4_GZ_WORLD=default
 ENV PX4_HOME_LAT=-33.4489
 ENV PX4_HOME_LON=-70.6693
