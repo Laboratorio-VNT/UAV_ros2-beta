@@ -201,16 +201,22 @@ Para ver la simulación: `tmux attach -t uav_sim` (salir sin cerrarla: `Ctrl+B`,
 
 Abrí la app de Foxglove (ver [Apéndice B](#apéndice-b-instalar-foxglove)) y conectate a `ws://localhost:8765` para ver GPS, velocidad, cámara y TF del dron.
 
+Para parar todo (sin volver a levantarlo):
+```sh
+./stop_sim.sh
+```
+`launch_sim.sh` ya limpia procesos viejos antes de levantar, así que no hace falta correr `stop_sim.sh` antes de relanzar — es útil cuando simplemente querés apagar todo y listo.
+
 ### Si PX4 se crashea al arrancar
 
 Si ves en la ventana `infra` un error tipo:
 ```
 Fatal glibc error: pthread_mutex_lock.c / tpp.c ... assertion failed
 ```
-es un problema conocido de prioridad real-time bajo carga de CPU alta (más frecuente con el mundo `forest`, que es pesado). El script ya intenta mitigarlo con `sudo prlimit --rtprio=99:99`, pero es intermitente bajo carga. Si pasa seguido, probá:
-- Cambiar `PX4_GZ_WORLD=forest` a `PX4_GZ_WORLD=default` en `launch_sim.sh` (mundo mucho más liviano).
-- Reintentar `./launch_sim.sh` — no es determinístico, a veces simplemente arranca bien al segundo intento.
-- Cerrar otros programas pesados mientras corre la simulación.
+es un problema conocido de prioridad real-time bajo carga de CPU alta — más frecuente con mundos de Gazebo pesados (por ejemplo `forest`, que tiene mucha física/vegetación). El script ya usa el mundo liviano `PX4_GZ_WORLD=default` y ya intenta mitigarlo con `sudo prlimit --rtprio=99:99`, pero es intermitente bajo carga y no tiene un fix 100% confiable (es un problema del kernel, no de este proyecto). Si te pasa seguido:
+- Reintentá `./launch_sim.sh` — no es determinístico, a veces simplemente arranca bien al segundo intento.
+- Cerrá otros programas pesados mientras corre la simulación.
+- Evitá mundos más pesados que `default` (como `forest`) si los llegás a probar.
 
 ## Notas para quien actualice PX4-Autopilot
 
