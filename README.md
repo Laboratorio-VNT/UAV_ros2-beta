@@ -110,7 +110,7 @@ UAV_lab/
         └── Micro-XRCE-DDS-Agent/
 ```
 
-Si tu checkout tiene otra estructura, ajustá las rutas (`PX4_DIR`, `WS_DIR`) en [launch_sim.sh](launch_sim.sh).
+[launch_sim.sh](launch_sim.sh) se auto-ubica a partir de dónde está el propio script — no hace falta editarlo mientras `dependencias/` quede al lado de `Code/`, sin importar en qué carpeta clones `UAV_lab/`. Si tenés `dependencias/` en otro lugar completamente distinto, ahí sí tenés que ajustar `PX4_DIR` a mano en el script.
 
 ## 2. Clonar y armar la estructura
 

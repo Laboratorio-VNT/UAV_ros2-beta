@@ -1,8 +1,16 @@
 #!/bin/bash
 set -e
 SESSION="uav_sim"
-WS_DIR="$HOME/Workspace/UAV_lab/Code/UAV_ros2-beta"
-PX4_DIR="$HOME/Workspace/UAV_lab/dependencias/PX4-Autopilot"
+
+# Se auto-ubica a partir de donde esta el script (igual que setup_workspace.sh),
+# en vez de depender de que $HOME/Workspace/UAV_lab/... exista tal cual --
+# funciona sin editar mientras dependencias/ este al lado de Code/, como arma
+# setup_workspace.sh.
+SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+UAV_LAB_DIR=$(cd "$SCRIPT_DIR/../.." && pwd)
+WS_DIR="$SCRIPT_DIR"
+PX4_DIR="$UAV_LAB_DIR/dependencias/PX4-Autopilot"
+
 # Coordenadas de home para PX4 (Santiago, Chile)
 PX4_LAT="-33.4489"
 PX4_LON="-70.6693"
