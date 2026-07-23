@@ -13,6 +13,3 @@ __pycache__/
 
 # Zone.Identifier de archivos descargados en Windows/WSL
 *:Zone.Identifier
-
-# Config local de docker-compose (copiar desde .env.example)
-.env

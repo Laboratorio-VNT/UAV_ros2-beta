@@ -3,8 +3,6 @@
 Workspace ROS2 para simular y volar el dron en Gazebo vía PX4 SITL, con bridges propios (`bridge_foxglove`) para exponer GPS, velocidad, TF y cámara en [Foxglove](https://foxglove.dev/).
 
 > **¿Alcanza con clonar el repo?** No. Clonar es apenas un paso de la instalación. Además necesitás: un Ubuntu 24.04 (nativo o vía WSL2 si estás en Windows), ROS2 Jazzy instalado, compilar PX4-Autopilot (firmware + simulador), compilar el Micro XRCE-DDS Agent, y la app de Foxglove aparte. Es una instalación pesada — contá con **1-2 horas** la primera vez (la mayor parte es descargar/compilar Gazebo y PX4). Seguí esta guía en orden.
->
-> Hay una alternativa con Docker que empaqueta casi todo eso (ROS2, PX4, el Micro XRCE-DDS Agent) en contenedores, así que te ahorrás gran parte de la instalación manual — ver [Alternativa: correr todo con Docker](#alternativa-correr-todo-con-docker). Igual necesitás clonar el repo, correr `setup_workspace.sh`, y la app de Foxglove aparte.
 
 ## Checklist rápido
 
@@ -24,61 +22,6 @@ Esto corre Gazebo + PX4 SITL + ROS2 al mismo tiempo, es pesado:
 - **CPU:** 6+ núcleos recomendado. Con menos, va a andar lento y PX4 puede llegar a crashear bajo carga (ver [troubleshooting](#si-px4-se-crashea-al-arrancar)).
 - **RAM:** 8 GB mínimo, 16 GB cómodo.
 - Si estás en WSL2, asigná recursos suficientes en `.wslconfig` (ver Apéndice A).
-
----
-
-## Alternativa: correr todo con Docker
-
-En vez de instalar ROS2, PX4-Autopilot y el Micro XRCE-DDS Agent a mano (pasos 0, 3, 4 y 6), podés usar `docker-compose.yml`, que arma un contenedor por cada proceso (el mismo split que antes vivía en paneles de `tmux`): `px4-gazebo`, `micro-agent`, `foxglove-bridge`, `camera-bridge`, y los 4 nodos de `bridge_foxglove`.
-
-> ✅ Probado de punta a punta: los 8 servicios levantan, PX4 arranca sin crashear (a diferencia de la instalación nativa, que es más propensa al error de real-time priority), y GPS/velocidad/TF llegan a Foxglove. La cámara tiene una limitación conocida — ver más abajo.
-
-### Qué sigue haciendo falta igual
-
-Docker no reemplaza todo:
-- **WSL2 + Ubuntu** si estás en Windows (Apéndice A) — recomendado instalar Docker *adentro* de esa distro Ubuntu, no usar Docker Desktop, porque necesitamos `network_mode: host` (el descubrimiento de ROS2/DDS y de uXRCE-DDS depende de multicast, que Docker Desktop en Windows/Mac no soporta bien en modo host).
-- Clonar el repo y correr `./setup_workspace.sh` (paso 2) — Docker igual necesita tu checkout de `PX4-Autopilot` en `dependencias/` como fuente para compilar la imagen de `px4-gazebo` y para sincronizar `px4_msgs`.
-- La app de Foxglove (Apéndice B) — sigue siendo aparte, Docker no la incluye.
-
-### Instalar Docker (adentro de tu Ubuntu/WSL2)
-
-```sh
-curl -fsSL https://get.docker.com | sudo sh
-sudo usermod -aG docker $USER
-```
-
-Cerrá sesión y volvé a entrar (o `newgrp docker`) para que el grupo tome efecto. Probá con `docker run hello-world`.
-
-### Build y arranque
-
-```sh
-cd ~/Workspace/UAV_lab/Code/UAV_ros2-beta
-docker compose build   # la primera vez tarda bastante (compila PX4, ROS2, etc.)
-docker compose up
-```
-
-Esto deja todo corriendo en primer plano con logs mezclados de los 8 servicios. Para correrlo en background y mirar un servicio a la vez:
-
-```sh
-docker compose up -d
-docker compose logs -f gps-bridge      # o px4-gazebo, foxglove-bridge, etc.
-docker compose ps                      # ver estado de todos los servicios
-docker compose down                    # apagar todo
-```
-
-Conectate desde Foxglove a `ws://localhost:8765` igual que en la instalación manual.
-
-### Notas
-
-- **Headless por defecto**: Gazebo corre sin ventana 3D dentro del contenedor (`HEADLESS=1`) — es más liviano de CPU y evita el problema de carga que vimos con la GUI nativa. Todo se ve igual por Foxglove.
-- **Mundo por defecto**: usa `PX4_GZ_WORLD=default` (liviano). Para cambiarlo, copiá `.env.example` a `.env` y editá la variable, o exportala antes de `docker compose up`.
-- **Prioridad real-time**: el servicio `px4-gazebo` pide `rtprio: 99` y `cap_add: SYS_NICE` en vez del `sudo prlimit` que usa `launch_sim.sh` — es el equivalente dentro de un contenedor, no necesita contraseña.
-- **Rebuild tras cambiar código**: si tocás `src/bridge_foxglove` o `src/px4_msgs`, `docker compose build` de nuevo antes de `up`.
-- **GPU**: por defecto usa renderizado por software (Mesa/llvmpipe, forzado con `LIBGL_ALWAYS_SOFTWARE=1`) — más lento pero portable, y necesario porque sin GPU pasada al contenedor Gazebo no puede renderizar la cámara de otra forma. Si tenés GPU NVIDIA y el toolkit de contenedores instalado, se puede pasar con `--gpus all` en vez de esto.
-
-### Limitación conocida: la cámara no llega a `camera-bridge`
-
-El modelo `x500_mono_cam` trae un plugin propio de PX4 (`GstCameraSystem`) que intercepta el sensor de cámara y lo transmite por **GStreamer/RTP a `127.0.0.1:5600`** (el protocolo que usa QGroundControl para ver video), en vez de publicarlo en el tópico normal de Gazebo (`.../sensor/camera/image`) que `camera-bridge` (`ros_gz_bridge parameter_bridge`) espera escuchar. Por eso ese tópico nunca tiene publisher y el panel de imagen en Foxglove queda vacío — la cámara sí renderiza y sí transmite datos, solo que por otro canal. No es un problema introducido por Docker; es la configuración del modelo en sí. GPS, velocidad y TF no se ven afectados por esto.
 
 ---
 
