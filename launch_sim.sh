@@ -17,7 +17,18 @@ PX4_LON="-70.6693"
 PX4_ALT="520"
 
 echo "🔧 Ajustando límite de prioridad real-time (fix glibc tpp.c)..."
-sudo prlimit --pid=$$ --rtprio=99:99 2>/dev/null || echo "⚠️  No se pudo ajustar rtprio, PX4 podría fallar con glibc error"
+# El límite hay que subirlo en el SERVIDOR de tmux, no solo en este script: los
+# paneles son hijos del servidor, no de este proceso, así que `--pid=$$` no los
+# alcanza si el servidor ya venía corriendo de antes (otra sesión tmux abierta).
+# En ese caso PX4 muere con "Fatal glibc error: tpp.c:83 ... assertion failed".
+# Los rlimits se heredan en el fork, así que subirlo en el servidor antes de
+# crear los paneles alcanza para que los nuevos paneles lo hereden.
+sudo prlimit --pid=$$ --rtprio=99:99 2>/dev/null || echo "⚠️  No se pudo ajustar rtprio de este script"
+TMUX_SERVER_PID=$(tmux display-message -p '#{pid}' 2>/dev/null || true)
+if [ -n "$TMUX_SERVER_PID" ]; then
+  sudo prlimit --pid="$TMUX_SERVER_PID" --rtprio=99:99 2>/dev/null \
+    || echo "⚠️  No se pudo ajustar rtprio del servidor tmux (PID $TMUX_SERVER_PID), PX4 podría fallar"
+fi
 
 echo "🧹 Limpiando procesos anteriores..."
 tmux kill-session -t $SESSION 2>/dev/null || true
@@ -37,42 +48,52 @@ sleep 2
 echo "✅ Limpieza completa. Levantando simulación..."
 
 # ---------- Ventana 1: infraestructura (PX4+Gazebo, DDS Agent, Foxglove, Camera Bridge) ----------
-tmux new-session -d -s $SESSION -n infra
+#
+# OJO: se usan pane IDs (%0, %1, ...) capturados con `-P -F '#{pane_id}'`, NO
+# índices tipo `infra.2`. tmux renumera los índices cada vez que se hace un
+# split: al partir el panel 0 al final, el panel nuevo pasa a ser el índice 1 y
+# todo lo que venía después se corre un lugar, así que un `send-keys -t infra.3`
+# escrito de antemano termina en el panel equivocado. Ese era el motivo de que
+# el bridge de cámara nunca arrancara (su comando caía en el panel de Foxglove,
+# que ya tenía un proceso en foreground, y quedaba buffereado sin ejecutarse).
+PANE_PX4=$(tmux new-session -d -s $SESSION -n infra -P -F '#{pane_id}')
 
-# Panel 0: PX4 + Gazebo (con home en Santiago, Chile, modelo con cámara, world forest)
-tmux send-keys -t $SESSION:infra.0 "cd $PX4_DIR && export PX4_HOME_LAT=$PX4_LAT && export PX4_HOME_LON=$PX4_LON && export PX4_HOME_ALT=$PX4_ALT && export PX4_GZ_WORLD=default && make px4_sitl gz_x500_mono_cam" C-m
+# Panel: PX4 + Gazebo (con home en Santiago, Chile, modelo con cámara, world forest)
+tmux send-keys -t "$PANE_PX4" "cd $PX4_DIR && export PX4_HOME_LAT=$PX4_LAT && export PX4_HOME_LON=$PX4_LON && export PX4_HOME_ALT=$PX4_ALT && export PX4_GZ_WORLD=default && make px4_sitl gz_x500_mono_cam" C-m
 
-# Panel 1: Micro XRCE-DDS Agent
-tmux split-window -h -t $SESSION:infra
-tmux send-keys -t $SESSION:infra.1 "MicroXRCEAgent udp4 -p 8888" C-m
+# Panel: Micro XRCE-DDS Agent
+PANE_AGENT=$(tmux split-window -h -t "$PANE_PX4" -P -F '#{pane_id}')
+tmux send-keys -t "$PANE_AGENT" "MicroXRCEAgent udp4 -p 8888" C-m
 
-# Panel 2: Foxglove bridge
-tmux split-window -v -t $SESSION:infra.1
-tmux send-keys -t $SESSION:infra.2 "source /opt/ros/jazzy/setup.bash && source $WS_DIR/install/setup.bash && sleep 5 && ros2 launch foxglove_bridge foxglove_bridge_launch.xml" C-m
+# Panel: Foxglove bridge
+PANE_FOX=$(tmux split-window -v -t "$PANE_AGENT" -P -F '#{pane_id}')
+tmux send-keys -t "$PANE_FOX" "source /opt/ros/jazzy/setup.bash && source $WS_DIR/install/setup.bash && sleep 5 && ros2 launch foxglove_bridge foxglove_bridge_launch.xml" C-m
 
-# Panel 3: Camera bridge (Gazebo -> ROS2)
-tmux split-window -v -t $SESSION:infra.0
-tmux send-keys -t $SESSION:infra.3 "source /opt/ros/jazzy/setup.bash && sleep 8 && ros2 run ros_gz_bridge parameter_bridge /camera@sensor_msgs/msg/Image[gz.msgs.Image /camera_info@sensor_msgs/msg/CameraInfo[gz.msgs.CameraInfo" C-m
+# Panel: Camera bridge (Gazebo -> ROS2)
+PANE_CAM=$(tmux split-window -v -t "$PANE_PX4" -P -F '#{pane_id}')
+tmux send-keys -t "$PANE_CAM" "source /opt/ros/jazzy/setup.bash && sleep 8 && ros2 run ros_gz_bridge parameter_bridge /camera@sensor_msgs/msg/Image[gz.msgs.Image /camera_info@sensor_msgs/msg/CameraInfo[gz.msgs.CameraInfo" C-m
 
 tmux select-layout -t $SESSION:infra tiled
 
 # ---------- Ventana 2: nodos propios ----------
-tmux new-window -t $SESSION -n nodos
+# Misma lógica de pane IDs que la ventana infra, por el mismo motivo (acá el
+# desviado era rsp.launch.py, que caía en el panel de speed_bridge).
+PANE_ODOM=$(tmux new-window -t $SESSION -n nodos -P -F '#{pane_id}')
 
-# Panel 0: odom_tf_broadcaster
-tmux send-keys -t $SESSION:nodos.0 "cd $WS_DIR && source install/setup.bash && sleep 10 && ros2 run bridge_foxglove odom_tf_broadcaster" C-m
+# Panel: odom_tf_broadcaster
+tmux send-keys -t "$PANE_ODOM" "cd $WS_DIR && source install/setup.bash && sleep 10 && ros2 run bridge_foxglove odom_tf_broadcaster" C-m
 
-# Panel 1: gps_bridge
-tmux split-window -h -t $SESSION:nodos
-tmux send-keys -t $SESSION:nodos.1 "cd $WS_DIR && source install/setup.bash && sleep 10 && ros2 run bridge_foxglove gps_bridge" C-m
+# Panel: gps_bridge
+PANE_GPS=$(tmux split-window -h -t "$PANE_ODOM" -P -F '#{pane_id}')
+tmux send-keys -t "$PANE_GPS" "cd $WS_DIR && source install/setup.bash && sleep 10 && ros2 run bridge_foxglove gps_bridge" C-m
 
-# Panel 2: speed_bridge
-tmux split-window -v -t $SESSION:nodos.1
-tmux send-keys -t $SESSION:nodos.2 "cd $WS_DIR && source install/setup.bash && sleep 10 && ros2 run bridge_foxglove speed_bridge" C-m
+# Panel: speed_bridge
+PANE_SPEED=$(tmux split-window -v -t "$PANE_GPS" -P -F '#{pane_id}')
+tmux send-keys -t "$PANE_SPEED" "cd $WS_DIR && source install/setup.bash && sleep 10 && ros2 run bridge_foxglove speed_bridge" C-m
 
-# Panel 3: robot_state_publisher (modelo 3D del dron)
-tmux split-window -v -t $SESSION:nodos.0
-tmux send-keys -t $SESSION:nodos.3 "cd $WS_DIR && source install/setup.bash && sleep 10 && ros2 launch bridge_foxglove rsp.launch.py" C-m
+# Panel: robot_state_publisher (modelo 3D del dron)
+PANE_RSP=$(tmux split-window -v -t "$PANE_ODOM" -P -F '#{pane_id}')
+tmux send-keys -t "$PANE_RSP" "cd $WS_DIR && source install/setup.bash && sleep 10 && ros2 launch bridge_foxglove rsp.launch.py" C-m
 
 tmux select-layout -t $SESSION:nodos tiled
 
