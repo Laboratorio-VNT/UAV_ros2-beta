@@ -201,6 +201,21 @@ Para ver la simulación: `tmux attach -t uav_sim` (salir sin cerrarla: `Ctrl+B`,
 
 Abrí la app de Foxglove (ver [Apéndice B](#apéndice-b-instalar-foxglove)) y conectate a `ws://localhost:8765` para ver GPS, velocidad, cámara y TF del dron.
 
+### Vuelo autónomo
+
+Para que el dron vuele una misión solo (waypoints, con esquive de obstáculos y control por
+servicios para pausar/cancelar/abortar), ver [docs/mision-y-evasion.md](docs/mision-y-evasion.md).
+
+### Detección de objetos (YOLO)
+
+Para correr YOLO sobre la cámara del dron y ver las detecciones en Foxglove (personas,
+objetos, o un modelo propio entrenado con formas), ver
+[docs/yolo-deteccion.md](docs/yolo-deteccion.md). Requiere instalar `ultralytics` aparte:
+
+```sh
+pip install --break-system-packages ultralytics
+```
+
 Para parar todo (sin volver a levantarlo):
 ```sh
 ./stop_sim.sh

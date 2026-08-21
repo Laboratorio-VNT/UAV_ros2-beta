@@ -1,0 +1,39 @@
+/**:
+  ros__parameters:
+
+    # Tópico de imagen de entrada. launch_sim_unreal.sh remapea la cámara de
+    # Cosys-AirSim (/airsim_node/PX4/front_cam_Scene/image) a /camera, así que
+    # este valor sirve igual para Unreal y para Gazebo.
+    image_topic: /camera
+
+    # Modelo: nombre de un modelo preentrenado (ultralytics lo descarga solo la
+    # primera vez) o ruta absoluta a un .pt propio.
+    #   yolov8n.pt -> el más rápido, 80 clases COCO (persona, auto, silla...)
+    #   yolov8s.pt -> más preciso, ~3x más lento
+    # Para detectar FORMAS (círculo, triángulo, cuadrado) hace falta un modelo
+    # entrenado con esas clases: COCO no las tiene. Ver docs/yolo-deteccion.md.
+    model: yolov8n.pt
+
+    device: auto        # auto | cpu | cuda:0
+    imgsz: 640          # lado al que se reescala el frame antes de inferir
+    conf: 0.35          # confianza mínima para reportar una detección
+    iou: 0.45           # umbral de non-max suppression
+    half: true          # fp16; se ignora en CPU
+
+    # Filtro por id de clase COCO. Comentado = detectar todas.
+    # 0 = person, 2 = car, 7 = truck, 14 = bird, 32 = sports ball.
+    #
+    # OJO: NO pongas `classes: []` para decir "todas". Una lista vacía en YAML
+    # llega a rclpy como override sin tipo y deja el parámetro sin inicializar
+    # (el nodo lo tolera, pero es un caso que no vale la pena provocar).
+    # Para todas las clases, dejá la línea comentada.
+    # classes: [0, 2]
+
+    # Techo de inferencias por segundo. La cámara de AirSim ronda los 10-20 Hz;
+    # bajar esto libera GPU/CPU para PX4 y Unreal. 0.0 = procesar todo lo que llegue.
+    max_rate_hz: 10.0
+
+    publish_annotated: true    # /yolo/image_annotated (Image cruda)
+    publish_compressed: true   # /yolo/image_annotated/compressed (JPEG, más liviano)
+    jpeg_quality: 80
+    log_period_sec: 5.0        # cada cuánto loguear FPS y ms/frame; 0 = nunca

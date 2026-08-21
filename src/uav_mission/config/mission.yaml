@@ -1,0 +1,47 @@
+/**:
+  ros__parameters:
+
+    # Waypoints como lista plana: norte, este, altura (metros, relativos al
+    # punto de despegue). La altura va positiva hacia arriba.
+    # Este cuadrado de 15 m a 5 m de altura es sólo un ejemplo: ajustalo al
+    # mapa de Unreal que estés usando.
+    waypoints: [15.0,  0.0, 5.0,
+                15.0, 15.0, 5.0,
+                 0.0, 15.0, 5.0,
+                 0.0,  0.0, 5.0]
+
+    takeoff_altitude: 5.0     # m sobre el punto de despegue
+    cruise_speed: 2.0         # m/s horizontal
+    climb_speed: 1.5          # m/s vertical
+    acceptance_radius: 1.0    # m: cuándo se da por alcanzado un waypoint
+    max_lead: 4.0             # m: cuánto puede adelantarse la referencia al dron
+    control_rate: 20.0        # Hz (PX4 exige > 2 Hz para sostener OFFBOARD)
+    auto_start: false         # true = despega solo, sin /mission/start
+    arm_timeout: 15.0         # s intentando armar antes de dar error
+    land_at_end: true         # al terminar los waypoints, volver y aterrizar
+
+    avoid:
+      enabled: true
+
+      # Un sensor Distance de Cosys-AirSim por entrada, con el rumbo del haz
+      # respecto del morro (grados, positivo hacia la derecha). Tienen que
+      # coincidir con los nombres y el Yaw declarados en settings.json.
+      range_topics:
+        - /airsim_node/PX4/distance/front
+        - /airsim_node/PX4/distance/front_left
+        - /airsim_node/PX4/distance/front_right
+        - /airsim_node/PX4/distance/left
+        - /airsim_node/PX4/distance/right
+      range_bearings_deg: [0.0, -30.0, 30.0, -90.0, 90.0]
+
+      trigger_distance: 5.0    # m: a esta distancia arranca el esquive
+      clear_distance: 7.0      # m: a partir de acá el frente se considera libre
+      emergency_distance: 2.0  # m: más cerca que esto, no se avanza hacia ahí
+      bypass_distance: 3.0     # m a cruzar tras despejar, para pasar el borde
+      max_detour: 25.0         # m de rodeo lateral antes de rendirse
+      clear_hold: 0.7          # s que el frente tiene que seguir libre
+      front_cone_deg: 40.0     # qué sensores cuentan como "de frente"
+      preferred_side: right    # lado por defecto cuando ambos están igual
+      sensor_timeout: 1.0      # s sin lecturas = sensor caído
+      hold_on_sensor_loss: true
+      on_failure: return       # 'return' (volver y aterrizar) | 'hold'

@@ -16,5 +16,6 @@ pkill -9 -f "robot_state_publisher" 2>/dev/null || true
 pkill -9 -f "camera_bridge" 2>/dev/null || true
 pkill -9 -f "parameter_bridge" 2>/dev/null || true
 pkill -9 -f "airsim_node" 2>/dev/null || true
+pkill -9 -f "yolo_detector" 2>/dev/null || true
 
 echo "✅ Todo parado."

@@ -38,6 +38,7 @@ pkill -9 -f "speed_bridge" 2>/dev/null || true
 pkill -9 -f "foxglove_bridge" 2>/dev/null || true
 pkill -9 -f "robot_state_publisher" 2>/dev/null || true
 pkill -9 -f "airsim_node" 2>/dev/null || true
+pkill -9 -f "yolo_detector" 2>/dev/null || true
 sleep 2
 echo "✅ Limpieza completa."
 echo ""
@@ -117,6 +118,17 @@ tmux send-keys -t "$PANE_SPEED" "cd $WS_DIR && source install/setup.bash && slee
 # Panel: robot_state_publisher (modelo 3D del dron)
 PANE_RSP=$(tmux split-window -v -t "$PANE_ODOM" -P -F '#{pane_id}')
 tmux send-keys -t "$PANE_RSP" "cd $WS_DIR && source install/setup.bash && sleep 10 && ros2 launch bridge_foxglove rsp.launch.py" C-m
+
+# Panel: yolo_detector (detección de objetos sobre /camera).
+#
+# Arranca 15 s después -- más tarde que el resto -- porque hasta que airsim_node
+# no está publicando /camera no tiene nada que hacer, y la carga del modelo
+# compite por GPU justo cuando Unreal y PX4 están arrancando.
+# Se puede desactivar con: YOLO=0 ./launch_sim_unreal.sh
+if [ "${YOLO:-1}" != "0" ]; then
+  PANE_YOLO=$(tmux split-window -v -t "$PANE_RSP" -P -F '#{pane_id}')
+  tmux send-keys -t "$PANE_YOLO" "cd $WS_DIR && source install/setup.bash && sleep 15 && ros2 launch uav_perception yolo.launch.py" C-m
+fi
 
 tmux select-layout -t $SESSION:nodos tiled
 
