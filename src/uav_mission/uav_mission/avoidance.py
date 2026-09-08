@@ -68,9 +68,18 @@ class ObstacleMonitor:
         self._ever_received = False
 
     def update(self, name, bearing, distance, max_range, stamp):
-        """Registra una lectura. `distance`/`max_range` en metros."""
+        """Registra una lectura. `distance`/`max_range` en metros.
+
+        Cosys-AirSim puede entregar una lectura basura (0 o incluso negativa)
+        en el primer instante tras el spawn, antes de que el motor de físicas
+        termine de asentar la posición del dron y el raycast del sensor tenga
+        una geometría real contra la cual medir. Una distancia negativa no
+        existe físicamente, así que se descarta igual que el infinito: mejor
+        "no hay dato" que un obstáculo fantasma a -0.1 m que congele la misión.
+        """
         self._ever_received = True
-        if not math.isfinite(distance) or distance >= max_range - self._max_range_margin:
+        if (not math.isfinite(distance) or distance < 0.0
+                or distance >= max_range - self._max_range_margin):
             distance = INF
         self._readings[name] = Reading(bearing=wrap_pi(bearing), distance=distance, stamp=stamp)
 
@@ -145,6 +154,20 @@ class ObstacleMonitor:
             best = min(best, r.distance)
         return best
 
+    def debug_snapshot(self, now):
+        """Todas las lecturas crudas, para diagnosticar sin adivinar.
+
+        `front_half_min`/`min_lateral`/`side_clearance` combinan varios
+        sensores en un solo número; esto devuelve cada uno por separado.
+        """
+        parts = []
+        for name, r in sorted(self._readings.items()):
+            age = now - r.stamp
+            fresh = 'fresco' if age <= self._stale_timeout else f'viejo {age:.2f}s'
+            dist = 'inf' if r.distance == INF else f'{r.distance:.2f}'
+            parts.append(f'{name}={dist}m@{math.degrees(r.bearing):+.0f}°({fresh})')
+        return ' '.join(parts) if parts else '(sin lecturas)'
+
 
 @dataclass
 class AvoidanceCommand:
@@ -184,7 +207,9 @@ class DetourPlanner:
     emergency_distance: float = 2.0
     bypass_distance: float = 3.0
     max_detour: float = 25.0
+    trigger_hold: float = 0.3
     clear_hold: float = 0.7
+    blocked_hold: float = 0.4
     preferred_side: int = SIDE_RIGHT
 
     _TIE = 0.5  # m: diferencia mínima para considerar que un lado gana
@@ -197,6 +222,8 @@ class DetourPlanner:
     _bypass_start_ne: tuple = field(default=None, init=False)
     _clear_since: float = field(default=None, init=False)
     _last_escape: tuple = field(default=None, init=False)
+    _both_blocked_since: float = field(default=None, init=False)
+    _trigger_since: float = field(default=None, init=False)
 
     def reset(self, forget_escape=False):
         self._state = 'CLEAR'
@@ -204,6 +231,8 @@ class DetourPlanner:
         self._entry_ne = None
         self._bypass_start_ne = None
         self._clear_since = None
+        self._both_blocked_since = None
+        self._trigger_since = None
         if forget_escape:
             self._last_escape = None
 
@@ -216,9 +245,21 @@ class DetourPlanner:
 
         if self._state == 'CLEAR':
             if front_d >= self.trigger_distance:
+                self._trigger_since = None
+                return AvoidanceCommand(active=False)
+            # Se exige que la lectura corta persista un rato antes de arrancar
+            # la maniobra — mismo principio que `clear_hold` en el sentido
+            # contrario. Se vio en vuelo real: un glitch sincronizado de los
+            # sensores puede durar bien menos de un segundo y despejarse solo;
+            # sin este freno, cada uno de esos glitches saca al dron de su
+            # rumbo para bordear un obstáculo que nunca estuvo.
+            if self._trigger_since is None:
+                self._trigger_since = now
+            if now - self._trigger_since < self.trigger_hold:
                 return AvoidanceCommand(active=False)
             # Entrada a la maniobra: se congela el rumbo con el que chocamos y
             # se elige el lado una sola vez, para no oscilar ciclo a ciclo.
+            self._trigger_since = None
             self._state = 'SIDESTEP'
             self._entry_ne = position_ne
             self._wall_bearing = bearing_to_target
@@ -273,12 +314,28 @@ class DetourPlanner:
         # ¿El costado por el que queremos salir también está tapado?
         if monitor.min_lateral(now, self._side) < self.emergency_distance:
             if self._side_switched:
+                # Antes de rendirse, se exige que "los dos lados tapados"
+                # persista un rato — igual que `clear_hold` para el sentido
+                # contrario. Se comprobó en vuelo real: los cinco sensores
+                # pueden entregar una lectura corta sincronizada y transitoria
+                # (un glitch de arranque, no un obstáculo de verdad) que se
+                # despeja sola en menos de un segundo. Sin este freno, un solo
+                # par de ciclos malos aborta la misión entera.
+                if self._both_blocked_since is None:
+                    self._both_blocked_since = now
+                elif now - self._both_blocked_since >= self.blocked_hold:
+                    return AvoidanceCommand(active=True, direction=None, yaw=self._wall_bearing,
+                                            failed=True, lateral=lateral,
+                                            reason='obstáculos a ambos lados')
+                # Todavía dentro de la ventana de confirmación: frenar en el
+                # lugar sin declarar fracaso ni volver a elegir lado.
                 return AvoidanceCommand(active=True, direction=None, yaw=self._wall_bearing,
-                                        failed=True, lateral=lateral,
-                                        reason='obstáculos a ambos lados')
+                                        lateral=lateral, reason='confirmando obstáculo a ambos lados')
             self._side = -self._side
             self._side_switched = True
             self._clear_since = None
+        else:
+            self._both_blocked_since = None
 
         if front_d >= self.clear_distance:
             # Se exige que el frente siga limpio un rato: un solo ciclo bueno

@@ -19,12 +19,13 @@ setup(
     zip_safe=True,
     maintainer='ignacio',
     maintainer_email='uavinformaticaignacio@gmail.com',
-    description='Detección de objetos con YOLO sobre la cámara del dron.',
+    description='Detección de objetos con YOLO y seguimiento de objetivos en 3D.',
     license='MIT',
     extras_require={'test': ['pytest']},
     entry_points={
         'console_scripts': [
             'yolo_detector = uav_perception.yolo_detector:main',
+            'target_tracker = uav_perception.target_tracker:main',
         ],
     },
 )

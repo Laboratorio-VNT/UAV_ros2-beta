@@ -13,6 +13,15 @@
     takeoff_altitude: 5.0     # m sobre el punto de despegue
     cruise_speed: 2.0         # m/s horizontal
     climb_speed: 1.5          # m/s vertical
+
+    # Al arrancar a volar horizontal desde estar quieto, se pide velocidad en
+    # rampa en vez de un salto a cruise_speed. Un escalón de 0 a cruise_speed
+    # obliga a PX4 a un cabeceo fuerte para alcanzar la referencia, y ese
+    # cabeceo apunta los sensores de distancia horizontales (fijos al cuerpo)
+    # hacia el piso durante el transitorio: el dron cree ver una pared justo
+    # adelante y arranca el esquive contra un obstáculo que no existe.
+    nav:
+      accel_ramp_sec: 1.5     # s hasta llegar a cruise_speed
     acceptance_radius: 1.0    # m: cuándo se da por alcanzado un waypoint
     max_lead: 4.0             # m: cuánto puede adelantarse la referencia al dron
     control_rate: 20.0        # Hz (PX4 exige > 2 Hz para sostener OFFBOARD)
@@ -35,13 +44,74 @@
       range_bearings_deg: [0.0, -30.0, 30.0, -90.0, 90.0]
 
       trigger_distance: 5.0    # m: a esta distancia arranca el esquive
+      trigger_hold: 0.3        # s que "algo cerca" tiene que persistir antes de arrancar a bordear
       clear_distance: 7.0      # m: a partir de acá el frente se considera libre
       emergency_distance: 2.0  # m: más cerca que esto, no se avanza hacia ahí
+      emergency_hold: 0.3      # s que tiene que persistir esa lectura antes de frenar
       bypass_distance: 3.0     # m a cruzar tras despejar, para pasar el borde
       max_detour: 25.0         # m de rodeo lateral antes de rendirse
       clear_hold: 0.7          # s que el frente tiene que seguir libre
+      blocked_hold: 0.4        # s que "los dos lados tapados" tiene que persistir antes de rendirse
       front_cone_deg: 40.0     # qué sensores cuentan como "de frente"
       preferred_side: right    # lado por defecto cuando ambos están igual
       sensor_timeout: 1.0      # s sin lecturas = sensor caído
       hold_on_sensor_loss: true
       on_failure: return       # 'return' (volver y aterrizar) | 'hold'
+
+    # ------------------------------------------------------------------
+    # Inspección de objetivos (servicio /mission/inspect)
+    #
+    # Con /mission/inspect, los `waypoints` de arriba dejan de ser la misión y
+    # pasan a ser PUNTOS DE BÚSQUEDA: el dron va a cada uno, gira 360° barriendo
+    # con la cámara, y si aparece un objetivo sin inspeccionar lo rodea parando
+    # en cada cara. Con /mission/start los waypoints siguen siendo waypoints.
+    # ------------------------------------------------------------------
+    inspect:
+      targets_topic: /tracking/targets
+      classes: ['']            # vacío = cualquier clase que reporte el tracker
+
+      # Una sola altura para toda la misión de inspección: mezclarla con la de
+      # los waypoints metería un tramo vertical implícito en cada transición.
+      altitude: 3.0
+
+      # Radio de la órbita. Tres restricciones lo atan, y el nodo avisa si no se
+      # cumplen (ver _check_inspect_geometry):
+      #   > min_standoff             para que el piso de seguridad no lo recorte
+      #   > avoid.clear_distance     o el esquive se enreda con el propio objetivo
+      #   > altitude/tan(vfov/2)     o el objetivo se sale del cuadro por abajo
+      # Con altitude 3.0 y la cámara de 640x360 @ FOV 90 eso último da 5.33 m.
+      orbit_radius: 9.0
+      orbit_speed: 1.0         # m/s sobre el arco. Un cuarto de vuelta a r=9 son 14 s
+      faces: 4                 # las "cuatro caras" del objeto
+      direction: cw            # 'cw' (horario visto desde arriba) | 'ccw'
+      hold_sec: 3.0            # quieto en cada cara: 3 s a 10 Hz son 30 frames
+
+      # Cuándo se da por llegada una cara. acceptance_radius (1.0) sería
+      # demasiado flojo: a 9 m de radio, 1 m es 6.4° de error de rumbo.
+      face_tolerance: 0.6
+      settle_speed: 0.3        # m/s por debajo de los cuales se considera asentado
+
+      # Freno del avance angular: el ángulo sólo avanza si el dron viene
+      # siguiendo la referencia. 2 m a r=9 son 12.7° de atraso de arco.
+      max_lead: 2.0
+
+      # Piso duro de acercamiento, independiente de la visión. La distancia sale
+      # del alto de la caja, y TODOS sus modos de falla (oclusión, alguien
+      # agachado, altura mal cargada) hacen creer que el objetivo está más lejos
+      # de lo que está. Sin este piso, ese error se realimenta hasta el choque.
+      min_standoff: 6.0
+
+      # No volver a inspeccionar un objetivo a menos de esto de uno ya hecho.
+      # Es el respaldo por si el tracker se reinicia y los ids arrancan de cero.
+      # Ojo: dos personas a menos de 3 m se cuentan como una sola (queda logueado
+      # en WARN cada vez que pasa).
+      dedupe_radius: 3.0
+
+      target_stale_sec: 5.0    # s sin datos del tracker = no hay objetivos
+      max_target_range: 40.0   # más lejos que esto no se va a buscar
+      max_target_stddev: 2.5   # m de dispersión de la pista antes de desconfiar
+      camera_vfov_deg: 58.7    # 640x360 con FOV_Degrees 90 -> 2*atan(180/320)
+
+    search:
+      yaw_rate: 0.35           # rad/s girando en el lugar (20°/s): una vuelta en 18 s
+      sweep_margin: 0.2        # rad de solape al cerrar la vuelta

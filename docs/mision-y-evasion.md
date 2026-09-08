@@ -54,35 +54,68 @@ Van adentro del vehículo `PX4`, junto a `Barometer`:
     "Barometer": {
         "SensorType": 1, "Enabled": true, "PressureFactorSigma": 0.0001825
     },
+    "Imu":          { "SensorType": 2, "Enabled": true },
+    "Gps":          { "SensorType": 3, "Enabled": true },
+    "Magnetometer": { "SensorType": 4, "Enabled": true },
     "front": {
         "SensorType": 5, "Enabled": true, "ExternalController": false,
-        "X": 0.2, "Y": 0.0, "Z": 0.0, "Yaw": 0,
+        "X": 0.5, "Y": 0.0, "Z": 0.0, "Yaw": 0,
         "MinDistance": 0.2, "MaxDistance": 25, "DrawDebugPoints": true
     },
     "front_left": {
         "SensorType": 5, "Enabled": true, "ExternalController": false,
-        "X": 0.2, "Y": 0.0, "Z": 0.0, "Yaw": -30,
+        "X": 0.5, "Y": 0.0, "Z": 0.0, "Yaw": -30,
         "MinDistance": 0.2, "MaxDistance": 25
     },
     "front_right": {
         "SensorType": 5, "Enabled": true, "ExternalController": false,
-        "X": 0.2, "Y": 0.0, "Z": 0.0, "Yaw": 30,
+        "X": 0.5, "Y": 0.0, "Z": 0.0, "Yaw": 30,
         "MinDistance": 0.2, "MaxDistance": 25
     },
     "left": {
         "SensorType": 5, "Enabled": true, "ExternalController": false,
-        "X": 0.0, "Y": -0.2, "Z": 0.0, "Yaw": -90,
+        "X": 0.0, "Y": -0.5, "Z": 0.0, "Yaw": -90,
         "MinDistance": 0.2, "MaxDistance": 25
     },
     "right": {
         "SensorType": 5, "Enabled": true, "ExternalController": false,
-        "X": 0.0, "Y": 0.2, "Z": 0.0, "Yaw": 90,
+        "X": 0.0, "Y": 0.5, "Z": 0.0, "Yaw": 90,
         "MinDistance": 0.2, "MaxDistance": 25
     }
 }
 ```
 
-Tres detalles que no son obvios y cuestan una tarde cada uno:
+Cinco detalles que no son obvios y cuestan una tarde cada uno:
+
+**Los offsets `X`/`Y` tienen que sacar el sensor de encima del propio cuerpo del dron.**
+`UnrealDistanceSensor::getRayLength` llama a `UAirBlueprintLib::GetObstacle(actor_, start,
+end, dist_hit)` — un vistazo a `AirBlueprintLib.cpp` muestra que esa función **nunca
+agrega el vehículo a los actores ignorados del raycast** (a diferencia de
+`GetLastObstaclePosition`, unas líneas más abajo en el mismo archivo, que sí hace
+`trace_params.AddIgnoredActor(actor)`). Con un offset chico (0.2 m, el que trae cualquier
+plantilla vieja) el rayo nace adentro o al ras del propio casco del dron — sobre todo con
+mallas de rotor grandes — y el sensor se ve a sí mismo: lecturas pegadas a 0 m, a veces
+incluso **negativas**, de forma persistente en cuanto el dron se mueve, no sólo al spawnear.
+El síntoma en `mission_node` es inconfundible: entra a `AVOID` casi al instante y se rinde
+enseguida con *"evasión sin salida (obstáculos a ambos lados)"* — porque los sensores
+laterales están en la misma trampa. La solución de este lado, sin tocar el plugin de
+Unreal, es alejar el origen del sensor: 0.5 m alcanza para el cuerpo default de este
+proyecto, pero si tu malla es más grande hace falta más.
+
+**Declarar `Sensors` REEMPLAZA los sensores por defecto, no los agrega.** Sin este bloque
+AirSim le da al vehículo `Gps`, `Imu`, `Magnetometer` y `Barometer` solo. En cuanto
+declarás uno, los demás **dejan de existir**: si ponés únicamente el barómetro y los
+`Distance`, te quedás sin GPS ni IMU, el EKF de PX4 no tiene con qué estimar posición y el
+dron nunca arma. Por eso los cuatro por defecto van explícitos arriba. El síntoma es
+confuso: los tópicos `/fmu/out/*` existen, pero `gps_bridge` se queda para siempre en
+"esperando /fmu/out/vehicle_gps_position...". Comprobalo en el log de `airsim_node`, que
+lista uno por uno los sensores que publica:
+
+```
+[airsim_node]: Publishing Gps sensor 'gps'
+[airsim_node]: Publishing Imu sensor 'imu'
+```
+
 
 **`"ExternalController": false` en todos.** Con `true` (el default), AirSim reenvía la
 lectura a PX4 como un mensaje MAVLink `DISTANCE_SENSOR`, o sea que se la ofrece al EKF.

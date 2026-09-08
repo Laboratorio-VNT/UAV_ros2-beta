@@ -19,6 +19,9 @@ uint8 STATE_DONE      = 8   # misión completada
 uint8 STATE_ABORTED   = 9   # /mission/abort: aterrizaje inmediato
 uint8 STATE_PREEMPTED = 10  # el piloto sacó al dron de OFFBOARD desde QGC
 uint8 STATE_FAILED    = 11  # no se pudo armar / entrar en OFFBOARD
+uint8 STATE_SEARCH    = 12  # girando en el lugar buscando objetivos con la cámara
+uint8 STATE_APPROACH  = 13  # yendo al punto de órbita de un objetivo detectado
+uint8 STATE_ORBIT     = 14  # rodeando el objetivo, parando en cada cara
 
 uint8 state
 string state_name
@@ -43,5 +46,16 @@ float32 obstacle_distance      # mínima de los sensores frontales; inf si no ha
 float32 obstacle_bearing       # rumbo relativo (rad, + a la derecha) del sensor que la mide
 float32 detour_lateral         # cuánto nos desplazamos de costado en la maniobra actual
 string avoid_reason
+
+# --- Inspección de objetivos ---------------------------------------------
+int32 target_id                # id de la pista que se está inspeccionando; -1 si ninguna
+string target_class            # clase del objetivo activo ("person", "car", ...)
+float32 target_distance        # distancia horizontal al objetivo activo. Durante ORBIT
+                               # tiene que quedarse pegada a orbit.radius: es la serie
+                               # que dice si la órbita está saliendo redonda
+uint8 orbit_face               # cara actual, 0..orbit_faces-1
+uint8 orbit_faces              # cuántas caras tiene la órbita configurada
+uint16 targets_known           # pistas confirmadas que conoce el tracker
+uint16 targets_inspected       # cuántas se inspeccionaron en esta misión
 
 string message

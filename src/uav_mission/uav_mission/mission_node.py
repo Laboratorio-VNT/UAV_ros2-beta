@@ -26,6 +26,7 @@ dron seguir la referencia.
 import math
 
 import rclpy
+from rclpy.exceptions import ParameterUninitializedException
 from rclpy.node import Node
 from rclpy.qos import QoSProfile, ReliabilityPolicy, DurabilityPolicy, HistoryPolicy
 from std_srvs.srv import Trigger
@@ -38,7 +39,7 @@ from px4_msgs.msg import (
     VehicleLocalPosition,
     VehicleStatus,
 )
-from uav_msgs.msg import MissionStatus
+from uav_msgs.msg import MissionStatus, TargetArray
 
 from uav_mission.avoidance import (
     INF,
@@ -49,6 +50,13 @@ from uav_mission.avoidance import (
     bearing_between,
     distance_2d,
     wrap_pi,
+)
+from uav_mission.inspection import (
+    SIDE_CCW,
+    SIDE_CW,
+    OrbitPlanner,
+    select_target,
+    standoff_point,
 )
 
 NAN = float('nan')
@@ -67,6 +75,9 @@ STATE_NAMES = {
     MissionStatus.STATE_ABORTED: 'ABORTED',
     MissionStatus.STATE_PREEMPTED: 'PREEMPTED',
     MissionStatus.STATE_FAILED: 'FAILED',
+    MissionStatus.STATE_SEARCH: 'SEARCH',
+    MissionStatus.STATE_APPROACH: 'APPROACH',
+    MissionStatus.STATE_ORBIT: 'ORBIT',
 }
 
 # Estados en los que este nodo maneja el dron y tiene que sostener el flujo de
@@ -78,7 +89,25 @@ FLYING_STATES = {
     MissionStatus.STATE_AVOID,
     MissionStatus.STATE_HOLD,
     MissionStatus.STATE_RETURN,
+    MissionStatus.STATE_SEARCH,
+    MissionStatus.STATE_APPROACH,
+    MissionStatus.STATE_ORBIT,
 }
+
+# Estados de la misión de inspección. Se agrupan aparte porque comparten dos
+# reglas: nunca pasan a STATE_AVOID (volverían a NAVIGATE al despejarse,
+# abandonando la inspección en silencio) y vuelan todos a `inspect.altitude`.
+INSPECT_STATES = {
+    MissionStatus.STATE_SEARCH,
+    MissionStatus.STATE_APPROACH,
+    MissionStatus.STATE_ORBIT,
+}
+
+# Un estado que quede fuera de STATE_NAMES revienta el logueo de transiciones y
+# el _publish_status; uno que quede fuera de FLYING_STATES deja de publicar el
+# heartbeat de OFFBOARD sin ningún error visible, con el dron en el aire.
+assert FLYING_STATES <= set(STATE_NAMES), 'hay un estado de vuelo sin nombre'
+assert INSPECT_STATES <= FLYING_STATES, 'los estados de inspección tienen que volar'
 
 
 class MissionNode(Node):
@@ -105,14 +134,31 @@ class MissionNode(Node):
             VehicleCommand, '/fmu/in/vehicle_command', 10)
         self.pub_status = self.create_publisher(MissionStatus, '/mission/status', 10)
 
+        # OJO: el sufijo _v1/_v4 no es un capricho de nombres. PX4 versiona
+        # cada mensaje uORB con su propio `MESSAGE_VERSION` (ver el .msg en
+        # src/px4_msgs), y el bridge uXRCE-DDS publica bajo
+        # `<tópico>_v<MESSAGE_VERSION>` en cuanto esa versión es mayor a 0.
+        # VehicleLocalPosition tiene MESSAGE_VERSION=1 y VehicleStatus=4 en el
+        # firmware con el que está sincronizado este submódulo — sin el
+        # sufijo el tópico NUNCA llega (no es que llegue vacío: el bridge ni
+        # siquiera lo publica ahí). Si resincronizás px4_msgs con otro
+        # checkout de firmware (paso 5 del README) y esos MESSAGE_VERSION
+        # cambian, hay que actualizar el sufijo acá también.
         self.create_subscription(
-            VehicleLocalPosition, '/fmu/out/vehicle_local_position',
+            VehicleLocalPosition, '/fmu/out/vehicle_local_position_v1',
             self._on_local_position, px4_qos)
         self.create_subscription(
-            VehicleStatus, '/fmu/out/vehicle_status',
+            VehicleStatus, '/fmu/out/vehicle_status_v4',
             self._on_vehicle_status, px4_qos)
 
+        # El tracker publica con QoS por defecto, pero un suscriptor BEST_EFFORT
+        # matchea igual y no acumula cola: una detección vieja no sirve.
+        self.create_subscription(
+            TargetArray, self.get_parameter('inspect.targets_topic').value,
+            self._on_targets, px4_qos)
+
         self.create_service(Trigger, '/mission/start', self._srv_start)
+        self.create_service(Trigger, '/mission/inspect', self._srv_inspect)
         self.create_service(Trigger, '/mission/pause', self._srv_pause)
         self.create_service(Trigger, '/mission/resume', self._srv_resume)
         self.create_service(Trigger, '/mission/cancel', self._srv_cancel)
@@ -145,6 +191,33 @@ class MissionNode(Node):
         self._land_requested = False
         self._paused_from = None
         self._sensor_loss_warned = False
+        self._hold_anchor = None     # posición latcheada al entrar a un hold
+        self._speed_ramp_start = None  # arranque de la rampa de aceleración horizontal
+        self._emergency_anchor = None  # posición latcheada mientras dura el freno frontal
+        self._emergency_warned = False
+        self._emergency_since = None   # desde cuándo el frente viene leyendo cerca, sin confirmar aún
+        self._loop_error_logged = False
+
+        # --- Inspección ---
+        self._inspect_mode = False
+        self._targets = []           # última lista del tracker
+        self._targets_stamp = 0.0
+        self._target = None          # objetivo activo (uav_msgs/Target)
+        self._target_center = None   # centro latcheado de la órbita (n, e)
+        self._inspected_ids = set()
+        self._inspected_points = []
+        self._search_swept = 0.0
+        self._orbit = OrbitPlanner(
+            radius=self.get_parameter('inspect.orbit_radius').value,
+            faces=self.get_parameter('inspect.faces').value,
+            direction=(SIDE_CCW if self.get_parameter('inspect.direction').value == 'ccw'
+                       else SIDE_CW),
+            angular_speed=(self.get_parameter('inspect.orbit_speed').value
+                           / max(self.get_parameter('inspect.orbit_radius').value, 1e-3)),
+            face_tolerance=self.get_parameter('inspect.face_tolerance').value,
+            hold_sec=self.get_parameter('inspect.hold_sec').value,
+            settle_speed=self.get_parameter('inspect.settle_speed').value)
+        self._check_inspect_geometry()
 
         # --- Evasión ---
         self._monitor = ObstacleMonitor(
@@ -157,7 +230,9 @@ class MissionNode(Node):
             emergency_distance=self.get_parameter('avoid.emergency_distance').value,
             bypass_distance=self.get_parameter('avoid.bypass_distance').value,
             max_detour=self.get_parameter('avoid.max_detour').value,
+            trigger_hold=self.get_parameter('avoid.trigger_hold').value,
             clear_hold=self.get_parameter('avoid.clear_hold').value,
+            blocked_hold=self.get_parameter('avoid.blocked_hold').value,
             preferred_side=(SIDE_RIGHT
                             if self.get_parameter('avoid.preferred_side').value == 'right'
                             else SIDE_LEFT),
@@ -194,6 +269,15 @@ class MissionNode(Node):
                                              0.0, 10.0, 5.0])
         self.declare_parameter('takeoff_altitude', 5.0)
         self.declare_parameter('cruise_speed', 2.0)
+        # Cuánto tarda en llegar a cruise_speed al arrancar a volar horizontal
+        # desde estar quieto (fin de TAKEOFF, salida de un HOLD, etc.), en vez
+        # de pedirlo de un salto. Se detectó en vuelo real: un escalón de
+        # velocidad de 0 a cruise_speed obliga a PX4 a un cabeceo fuerte para
+        # alcanzar la referencia, y ese cabeceo apunta los sensores de
+        # distancia horizontales (fijos al cuerpo) hacia el piso durante el
+        # transitorio — el dron "ve" el piso como una pared justo adelante y
+        # arranca el esquive contra un obstáculo que no existe.
+        self.declare_parameter('nav.accel_ramp_sec', 1.5)
         self.declare_parameter('climb_speed', 1.5)
         self.declare_parameter('acceptance_radius', 1.0)
         self.declare_parameter('max_lead', 4.0)
@@ -208,14 +292,71 @@ class MissionNode(Node):
         self.declare_parameter('avoid.trigger_distance', 5.0)
         self.declare_parameter('avoid.clear_distance', 7.0)
         self.declare_parameter('avoid.emergency_distance', 2.0)
+        # Cuánto tiene que persistir una lectura cercana antes de frenar de
+        # verdad. Cosys-AirSim puede entregar un valor basura (0 m, o incluso
+        # negativo) en el primer instante tras el spawn; 0.3 s a 20 Hz son 6
+        # ciclos seguidos de confirmación, suficiente para filtrar eso sin
+        # demorar una frenada ante un obstáculo real de forma perceptible.
+        self.declare_parameter('avoid.emergency_hold', 0.3)
         self.declare_parameter('avoid.bypass_distance', 3.0)
         self.declare_parameter('avoid.max_detour', 25.0)
+        # Cuánto tiene que persistir "algo cerca" antes de arrancar a bordear
+        # (mismo principio que clear_hold, para el sentido contrario). Un
+        # glitch sincronizado de los 5 sensores puede durar bien menos de un
+        # segundo y despejarse solo: sin este freno, cada uno de esos glitches
+        # saca al dron de su rumbo para esquivar algo que nunca estuvo ahí. La
+        # seguridad real la sigue poniendo `emergency_distance`, que se evalúa
+        # aparte y con su propio freno.
+        self.declare_parameter('avoid.trigger_hold', 0.3)
         self.declare_parameter('avoid.clear_hold', 0.7)
+        # Cuánto tiene que persistir "los dos lados tapados" antes de rendirse.
+        # Se vio en vuelo real: los 5 sensores pueden entregar un dato bajo
+        # sincronizado y transitorio (glitch de arranque de AirSim) que se
+        # despeja solo en menos de un segundo. Sin esto, un par de ciclos
+        # malos aborta la misión entera.
+        self.declare_parameter('avoid.blocked_hold', 0.4)
         self.declare_parameter('avoid.front_cone_deg', 40.0)
         self.declare_parameter('avoid.preferred_side', 'right')
         self.declare_parameter('avoid.sensor_timeout', 1.0)
         self.declare_parameter('avoid.hold_on_sensor_loss', True)
         self.declare_parameter('avoid.on_failure', 'return')  # 'return' | 'hold'
+
+        # --- Inspección de objetivos (servicio /mission/inspect) -----------
+        self.declare_parameter('inspect.targets_topic', '/tracking/targets')
+        self.declare_parameter('inspect.altitude', 3.0)      # una sola altura para toda la misión
+        self.declare_parameter('inspect.classes', [''])      # vacío = cualquier clase que reporte el tracker
+        self.declare_parameter('inspect.orbit_radius', 9.0)
+        self.declare_parameter('inspect.orbit_speed', 1.0)   # m/s sobre el arco
+        self.declare_parameter('inspect.faces', 4)
+        self.declare_parameter('inspect.direction', 'cw')    # 'cw' | 'ccw'
+        self.declare_parameter('inspect.hold_sec', 3.0)
+        self.declare_parameter('inspect.face_tolerance', 0.6)
+        self.declare_parameter('inspect.settle_speed', 0.3)
+        self.declare_parameter('inspect.max_lead', 2.0)      # freno del avance angular
+        self.declare_parameter('inspect.min_standoff', 6.0)  # piso duro: nunca acercarse más que esto
+        self.declare_parameter('inspect.dedupe_radius', 3.0)
+        self.declare_parameter('inspect.target_stale_sec', 5.0)
+        self.declare_parameter('inspect.max_target_range', 40.0)
+        self.declare_parameter('inspect.max_target_stddev', 2.5)
+        self.declare_parameter('search.yaw_rate', 0.35)      # rad/s girando en el lugar
+        self.declare_parameter('search.sweep_margin', 0.2)   # rad de solape al cerrar la vuelta
+        # FOV vertical de la cámara, para validar que el objetivo entre entero en
+        # el cuadro a la altura y el radio elegidos. 640x360 con FOV_Degrees 90
+        # en settings.json dan 2*atan(180/320) = 58.7°.
+        self.declare_parameter('inspect.camera_vfov_deg', 58.7)
+
+    def _list_param(self, name):
+        """Parámetro de tipo lista, tolerando la lista vacía.
+
+        Una lista vacía en el YAML (o en un `-p x:="[]"`) llega como override
+        SIN TIPO: rclpy deja el parámetro declarado pero no inicializado y
+        `get_parameter()` levanta en vez de devolver []. Es la misma trampa que
+        documenta docs/yolo-deteccion.md para `classes`.
+        """
+        try:
+            return list(self.get_parameter(name).value or [])
+        except ParameterUninitializedException:
+            return []
 
     def _load_waypoints(self):
         flat = list(self.get_parameter('waypoints').value)
@@ -268,6 +409,42 @@ class MissionNode(Node):
                 range_qos)
             self.get_logger().info(f'  sensor de distancia: {topic} @ {bearing_deg:+.0f}°')
 
+    def _check_inspect_geometry(self):
+        """Avisa si el radio de órbita elegido no cierra con el resto.
+
+        Son tres restricciones que se violan sin que nada falle a la vista: el
+        vuelo sale igual, pero el objetivo se sale del cuadro o el esquive
+        empieza a pelearse con la órbita.
+        """
+        radius = self.get_parameter('inspect.orbit_radius').value
+        altitude = self.get_parameter('inspect.altitude').value
+        standoff = self.get_parameter('inspect.min_standoff').value
+        clear = self.get_parameter('avoid.clear_distance').value
+
+        if radius < standoff:
+            self.get_logger().warn(
+                f'inspect.orbit_radius ({radius:.1f} m) es menor que inspect.min_standoff '
+                f'({standoff:.1f} m): el piso de seguridad va a recortar la órbita')
+
+        # Con el objetivo justo en el radio, el haz frontal lee ese valor. Si el
+        # radio no supera clear_distance, el esquive se queda enganchado creyendo
+        # que el objetivo es una pared que todavía no despejó.
+        if radius <= clear:
+            self.get_logger().warn(
+                f'inspect.orbit_radius ({radius:.1f} m) no supera avoid.clear_distance '
+                f'({clear:.1f} m): el esquive puede enredarse con el propio objetivo')
+
+        # El objetivo se sale del cuadro por abajo cuando la depresión supera el
+        # semi-FOV vertical: pasa cerca, no lejos.
+        half_fov = math.radians(self.get_parameter('inspect.camera_vfov_deg').value) / 2.0
+        if half_fov > 1e-3:
+            min_distance = altitude / math.tan(half_fov)
+            if radius < min_distance:
+                self.get_logger().warn(
+                    f'a {altitude:.1f} m de altura el objetivo se sale del cuadro por abajo '
+                    f'antes de {min_distance:.1f} m, y el radio es {radius:.1f} m: '
+                    'las cajas van a salir truncadas y la distancia sobreestimada')
+
     # ------------------------------------------------------------------
     # Callbacks
     # ------------------------------------------------------------------
@@ -301,6 +478,16 @@ class MissionNode(Node):
         self._monitor.update(name, bearing, float(msg.range), float(msg.max_range),
                              self._now_sec())
 
+    def _on_targets(self, msg: TargetArray):
+        """Última foto de lo que ve el tracker.
+
+        Sólo se guarda: la lógica corre en el timer de control. El nodo de
+        percepción y este comparten tópicos, nunca el lazo de 20 Hz.
+        """
+        wanted = [c for c in self._list_param('inspect.classes') if c]
+        self._targets = [t for t in msg.targets if not wanted or t.class_id in wanted]
+        self._targets_stamp = self._now_sec()
+
     # ------------------------------------------------------------------
     # Servicios
     # ------------------------------------------------------------------
@@ -317,14 +504,38 @@ class MissionNode(Node):
             response.success = False
             response.message = 'todavía no hay posición local válida de PX4'
             return response
-        self._start_mission()
+        self._start_mission(inspect=False)
         response.success = True
         response.message = f'misión iniciada con {len(self._waypoints)} waypoints'
         return response
 
+    def _srv_inspect(self, request, response):
+        """Arranca la misión de inspección: buscar objetivos y orbitarlos."""
+        if self._state in FLYING_STATES:
+            response.success = False
+            response.message = f'la misión ya está corriendo ({STATE_NAMES[self._state]})'
+            return response
+        if not self._waypoints:
+            response.success = False
+            response.message = ('no hay waypoints cargados: se usan como puntos de '
+                                'búsqueda, hace falta al menos uno')
+            return response
+        if not self._position_valid or self._position is None:
+            response.success = False
+            response.message = 'todavía no hay posición local válida de PX4'
+            return response
+        self._start_mission(inspect=True)
+        response.success = True
+        response.message = (f'inspección iniciada: {len(self._waypoints)} puntos de búsqueda, '
+                            f'órbita de {self._orbit.faces} caras a '
+                            f'{self.get_parameter("inspect.orbit_radius").value:.1f} m')
+        return response
+
     def _srv_pause(self, request, response):
         if self._state not in (MissionStatus.STATE_NAVIGATE, MissionStatus.STATE_AVOID,
-                               MissionStatus.STATE_TAKEOFF, MissionStatus.STATE_RETURN):
+                               MissionStatus.STATE_TAKEOFF, MissionStatus.STATE_RETURN,
+                               MissionStatus.STATE_SEARCH, MissionStatus.STATE_APPROACH,
+                               MissionStatus.STATE_ORBIT):
             response.success = False
             response.message = f'no se puede pausar en {STATE_NAMES[self._state]}'
             return response
@@ -342,6 +553,20 @@ class MissionNode(Node):
             return response
         target = self._paused_from or MissionStatus.STATE_NAVIGATE
         self._paused_from = None
+
+        # Reanudar una maniobra que quedó a medias con su estado congelado sería
+        # un salto lateral del setpoint: mientras estuvo en HOLD el dron derivó y
+        # el ángulo de órbita quedó viejo. Se recalculan contra la posición real.
+        if target == MissionStatus.STATE_ORBIT and self._target_center is not None:
+            self._orbit.start(self._target_center, self._position[:2])
+        elif target == MissionStatus.STATE_SEARCH:
+            self._search_swept = 0.0
+            self._hold_anchor = (self._position[0], self._position[1])
+
+        if target in (MissionStatus.STATE_NAVIGATE, MissionStatus.STATE_RETURN,
+                     MissionStatus.STATE_APPROACH):
+            self._speed_ramp_start = self._now_sec()  # venía frenado en HOLD: retomar suave
+
         self._enter(target, 'misión reanudada')
         response.success = True
         response.message = 'misión reanudada'
@@ -376,7 +601,7 @@ class MissionNode(Node):
     # ------------------------------------------------------------------
     # Máquina de estados
     # ------------------------------------------------------------------
-    def _start_mission(self):
+    def _start_mission(self, inspect=False):
         self._wp_index = 0
         self._distance_traveled = 0.0
         self._land_requested = False
@@ -387,15 +612,49 @@ class MissionNode(Node):
         self._home = self._position
         self._carrot = list(self._position)
         self._yaw_setpoint = self._heading
+        self._inspect_mode = inspect
+        self._target = None
+        self._target_center = None
+        self._inspected_ids = set()
+        self._inspected_points = []
+        self._search_swept = 0.0
         self._enter(MissionStatus.STATE_ARMING, 'armando y entrando en OFFBOARD')
 
     def _enter(self, state, message):
         if state != self._state:
             self.get_logger().info(f'{STATE_NAMES[self._state]} -> {STATE_NAMES[state]}: {message}')
+            # El hold se ancla donde estábamos AL ENTRAR y no donde estemos en
+            # cada ciclo: si se re-anclara siempre, el dron seguiría su propia
+            # deriva en vez de mantener la posición, y un giro de búsqueda de
+            # 18 s lo haría caminar metros.
+            if state == MissionStatus.STATE_HOLD and self._position is not None:
+                self._hold_anchor = (self._position[0], self._position[1])
         self._state = state
         self._message = message
 
     def _loop(self):
+        """Un ciclo de control. Nunca puede tirar una excepción hacia afuera.
+
+        Si escapara una, saldría de `spin()`, se saltearía `land_on_shutdown()` y
+        el nodo moriría con el dron armado en el aire, esperando el failsafe de
+        PX4. Ante cualquier error se pasa a HOLD y se sigue publicando: mantener
+        el flujo de setpoints es más importante que la maniobra que se estuviera
+        haciendo.
+        """
+        try:
+            self._step_loop()
+        except Exception as exc:                    # noqa: BLE001 - a propósito
+            if not self._loop_error_logged:
+                self.get_logger().error(
+                    f'error en el lazo de control, se pasa a HOLD: {exc!r}')
+                self._loop_error_logged = True
+            if self._state in FLYING_STATES:
+                self._enter(MissionStatus.STATE_HOLD, f'error interno: {exc!r}')
+                if self._position is not None and self._carrot is not None:
+                    self._publish_offboard_mode()
+                    self._publish_setpoint()
+
+    def _step_loop(self):
         if (self._auto_start_pending and self._state == MissionStatus.STATE_IDLE
                 and self._position_valid and self._position is not None and self._waypoints):
             self._auto_start_pending = False
@@ -418,6 +677,56 @@ class MissionNode(Node):
             self._step_arming()
             return
 
+        # Freno de emergencia frontal, antes que cualquier otra cosa y para todos
+        # los estados. El planificador de esquive sólo mira `emergency_distance`
+        # de costado, así que hasta acá nada reaccionaba a tener algo pegado
+        # adelante. Vuela igual mientras se esquivan paredes; deja de volar
+        # cuando el dron se acerca a objetos a propósito.
+        #
+        # A propósito NO transiciona a HOLD: es un frenado transitorio que se
+        # suelta solo apenas el frente se despeja, igual que el resto del
+        # esquive de este nodo (la pérdida de sensores tampoco pide intervención
+        # humana). Cambiar de estado acá obligaría a un /mission/resume manual
+        # cada vez que la estimación de rango se equivoca por poco, y eso rompe
+        # justo lo que se le pide al dron: acercarse solo, sin que alguien tenga
+        # que destrabarlo.
+        #
+        # Además se exige que la lectura cercana persista `emergency_hold`
+        # segundos antes de frenar de verdad — mismo principio que `clear_hold`
+        # ya aplica en el sentido contrario en DetourPlanner (avoidance.py). Se
+        # comprobó en vivo: Cosys-AirSim puede entregar 0 m o incluso una
+        # distancia negativa en el primer instante tras el spawn, antes de que
+        # el motor de físicas asiente la posición del dron. Un solo ciclo malo
+        # no debería congelar la misión entera.
+        now = self._now_sec()
+        front, _bearing = self._monitor.front_min(now)
+        if front < self.get_parameter('avoid.emergency_distance').value:
+            if self._emergency_since is None:
+                self._emergency_since = now
+            held_for = now - self._emergency_since
+            if held_for >= self.get_parameter('avoid.emergency_hold').value:
+                if self._emergency_anchor is None:
+                    self._emergency_anchor = (self._position[0], self._position[1])
+                if not self._emergency_warned:
+                    self.get_logger().warn(
+                        f'freno de emergencia: algo a {front:.1f} m al frente, '
+                        'frenando en el lugar')
+                    self._emergency_warned = True
+                self._carrot[0], self._carrot[1] = self._emergency_anchor
+                self._clamp_lead()
+                self._message = f'freno de emergencia: algo a {front:.1f} m al frente'
+                return
+            # Todavía dentro de la ventana de confirmación: no se frena, pero
+            # tampoco se avanza a ciegas. El resto del ciclo sigue su curso
+            # normal (evasión / navegación) con la carrot de este mismo tick.
+        else:
+            self._emergency_since = None
+            if self._emergency_anchor is not None:
+                self.get_logger().info('freno de emergencia liberado: el frente está despejado')
+                self._speed_ramp_start = self._now_sec()  # venía frenado en seco: retomar suave
+            self._emergency_anchor = None
+            self._emergency_warned = False
+
         avoid_cmd = self._evaluate_avoidance()
 
         if self._state == MissionStatus.STATE_HOLD:
@@ -428,6 +737,15 @@ class MissionNode(Node):
             return
         if self._state == MissionStatus.STATE_RETURN:
             self._step_return(avoid_cmd)
+            return
+        if self._state == MissionStatus.STATE_SEARCH:
+            self._step_search()
+            return
+        if self._state == MissionStatus.STATE_APPROACH:
+            self._step_approach(avoid_cmd)
+            return
+        if self._state == MissionStatus.STATE_ORBIT:
+            self._step_orbit()
             return
         self._step_navigate(avoid_cmd)
 
@@ -444,7 +762,7 @@ class MissionNode(Node):
             self._home = self._position
             self._carrot = list(self._position)
             self._enter(MissionStatus.STATE_TAKEOFF,
-                        f'despegando a {self.get_parameter("takeoff_altitude").value:.1f} m')
+                        f'despegando a {self._mission_altitude():.1f} m')
             return
 
         if now - self._last_arm_request >= 1.0:
@@ -460,22 +778,53 @@ class MissionNode(Node):
             self._enter(MissionStatus.STATE_FAILED,
                         'no se pudo armar ni entrar en OFFBOARD: revisá los preflight checks en QGC')
 
+    def _mission_altitude(self):
+        """Altura de crucero, positiva hacia arriba.
+
+        La inspección vuela toda a una sola altura. Mezclar la altura de los
+        waypoints con la de la órbita metería un tramo vertical implícito en cada
+        transición, y como `_step_navigate` mide la distancia al waypoint en 3D,
+        el waypoint no se daría por alcanzado hasta que converja también la
+        altura.
+        """
+        if self._inspect_mode:
+            return self.get_parameter('inspect.altitude').value
+        return self.get_parameter('takeoff_altitude').value
+
     def _step_takeoff(self):
-        altitude = self.get_parameter('takeoff_altitude').value
-        target = (self._home[0], self._home[1], -altitude)
+        target = (self._home[0], self._home[1], -self._mission_altitude())
         self._move_carrot_vertical(target[2])
         self._move_carrot_horizontal(target, self.get_parameter('cruise_speed').value)
         if abs(self._position[2] - target[2]) <= self.get_parameter('acceptance_radius').value:
+            self._speed_ramp_start = self._now_sec()
             self._enter(MissionStatus.STATE_NAVIGATE, 'rumbo al waypoint 0')
 
     def _step_navigate(self, avoid_cmd):
         target = self._waypoints[self._wp_index]
+
+        if self._inspect_mode:
+            # En inspección los waypoints son puntos de búsqueda: se les toma el
+            # norte y el este, pero la altura la manda `inspect.altitude` para
+            # que toda la misión vuele a un solo nivel.
+            target = (target[0], target[1], -self._mission_altitude())
+
+            # Un objetivo que aparece en el camino corta el tramo: no hace falta
+            # llegar al punto de búsqueda para atenderlo.
+            if not self._avoid_active and self._take_next_target():
+                return
+
         self._fly_towards(target, avoid_cmd)
 
         if self._avoid_active:
             return  # mientras esquiva no se cuenta el waypoint como alcanzado
 
         if self._distance_to(target) <= self.get_parameter('acceptance_radius').value:
+            if self._inspect_mode:
+                self._hold_anchor = (self._position[0], self._position[1])
+                self._search_swept = 0.0
+                self._enter(MissionStatus.STATE_SEARCH,
+                            f'punto de búsqueda {self._wp_index}: barriendo con la cámara')
+                return
             self._wp_index += 1
             if self._wp_index >= len(self._waypoints):
                 if self.get_parameter('land_at_end').value:
@@ -496,7 +845,7 @@ class MissionNode(Node):
             self._request_land('sobre el punto de despegue: aterrizando')
 
     def _fly_towards(self, target, avoid_cmd):
-        speed = self.get_parameter('cruise_speed').value
+        speed = self._ramped_speed()
         self._move_carrot_vertical(target[2])
 
         if avoid_cmd is not None and avoid_cmd.active:
@@ -510,15 +859,245 @@ class MissionNode(Node):
 
         self._move_carrot_horizontal(target, speed)
 
+    def _ramped_speed(self):
+        """`cruise_speed`, o menos si venimos saliendo recién de estar quietos.
+
+        Verificado en vuelo real: pedirle a PX4 un salto de velocidad de 0 a
+        `cruise_speed` de un tick al otro se resuelve con un cabeceo fuerte
+        para alcanzar la referencia — y ese cabeceo apunta los sensores de
+        distancia horizontales (fijos al cuerpo, sin compensar actitud) hacia
+        el piso durante el transitorio. El síntoma es indistinguible de un
+        obstáculo real: el dron "ve" el piso como una pared justo adelante y
+        arranca una maniobra de esquive contra algo que no existe. Empezar en
+        `cruise_speed` y subir en rampa evita el cabeceo que lo dispara.
+        """
+        cruise_speed = self.get_parameter('cruise_speed').value
+        if self._speed_ramp_start is None:
+            return cruise_speed
+        ramp_sec = self.get_parameter('nav.accel_ramp_sec').value
+        if ramp_sec <= 0.0:
+            self._speed_ramp_start = None
+            return cruise_speed
+        elapsed = self._now_sec() - self._speed_ramp_start
+        if elapsed >= ramp_sec:
+            self._speed_ramp_start = None
+            return cruise_speed
+        min_speed = min(0.3, cruise_speed)
+        return min_speed + (cruise_speed - min_speed) * (elapsed / ramp_sec)
+
     def _hold_position(self):
-        self._freeze_carrot_horizontal()
+        """Mantener la posición del ancla, no la posición actual.
+
+        `_freeze_carrot_horizontal()` re-ancla la referencia donde esté el dron
+        en cada ciclo, así que en vez de mantener la posición sigue su propia
+        deriva. Con el ancla latcheada al entrar, el hold es un hold de verdad.
+        """
+        if self._hold_anchor is None:
+            self._hold_anchor = (self._position[0], self._position[1])
+        self._carrot[0], self._carrot[1] = self._hold_anchor
+        self._clamp_lead()
+
+    # ------------------------------------------------------------------
+    # Inspección de objetivos
+    # ------------------------------------------------------------------
+    def _fresh_targets(self):
+        """Objetivos del tracker, o lista vacía si dejó de publicar."""
+        if self._now_sec() - self._targets_stamp > self.get_parameter(
+                'inspect.target_stale_sec').value:
+            return []
+        return self._targets
+
+    def _take_next_target(self):
+        """Si hay un objetivo pendiente, lo toma y pasa a APPROACH.
+
+        Devuelve True si cambió de estado. Se marca como inspeccionado **al
+        tomarlo**, no al terminar la órbita: una órbita dura más de un minuto, y
+        si la pista muere en el medio el id ya no existiría al salir. Marcando
+        acá, una órbita interrumpida es un salteo y no un bucle infinito sobre la
+        misma persona.
+        """
+        targets = self._fresh_targets()
+        if not targets:
+            return False
+
+        target, skipped = select_target(
+            targets, self._position[:2], self._inspected_ids, self._inspected_points,
+            self.get_parameter('inspect.dedupe_radius').value,
+            max_range=self.get_parameter('inspect.max_target_range').value,
+            max_stddev=self.get_parameter('inspect.max_target_stddev').value)
+
+        for skipped_target, reason in skipped:
+            # A nivel WARN a propósito: es la única forma de distinguir "no
+            # repite objetivos" de "descartó en silencio uno de verdad".
+            self.get_logger().warn(
+                f'objetivo #{skipped_target.id} ({skipped_target.class_id}) salteado: {reason}')
+
+        if target is None:
+            return False
+
+        self._target = target
+        self._target_center = (target.position.x, target.position.y)
+        self._inspected_ids.add(target.id)
+        self._inspected_points.append(self._target_center)
+        self._enter(MissionStatus.STATE_APPROACH,
+                    f'objetivo #{target.id} ({target.class_id}) a '
+                    f'{distance_2d(self._position[:2], self._target_center):.1f} m')
+        return True
+
+    def _step_search(self):
+        """Girar en el lugar barriendo con la cámara.
+
+        Al entrar ya se consultó al tracker (`_take_next_target`), así que si
+        había algo pendiente ni siquiera se llega a girar: N objetivos en un
+        mismo punto cuestan un solo barrido, no N.
+        """
+        self._move_carrot_vertical(-self._mission_altitude())
+        self._hold_position()
+
+        if self._take_next_target():
+            return
+
+        step = self.get_parameter('search.yaw_rate').value * self._dt
+        self._yaw_setpoint = wrap_pi(self._yaw_setpoint + step)
+        self._search_swept += step
+
+        sweep = 2.0 * math.pi + self.get_parameter('search.sweep_margin').value
+        if self._search_swept < sweep:
+            self._message = (f'barriendo {math.degrees(self._search_swept):.0f}° '
+                             f'de {math.degrees(sweep):.0f}°')
+            return
+
+        # Vuelta completa sin encontrar nada: al próximo punto de búsqueda.
+        self._wp_index += 1
+        self._search_swept = 0.0
+        if self._wp_index >= len(self._waypoints):
+            self._enter(MissionStatus.STATE_RETURN,
+                        f'búsqueda terminada: {len(self._inspected_ids)} objetivos inspeccionados')
+        else:
+            self._enter(MissionStatus.STATE_NAVIGATE,
+                        f'nada acá: rumbo al punto de búsqueda {self._wp_index}')
+
+    def _step_approach(self, avoid_cmd):
+        """Ir al punto de la órbita, sobre el lado del objetivo en el que ya estamos."""
+        self._refresh_target_center()
+        radius = max(self.get_parameter('inspect.orbit_radius').value,
+                     self.get_parameter('inspect.min_standoff').value)
+        standoff = standoff_point(self._target_center, self._position[:2], radius)
+        target = (standoff[0], standoff[1], -self._mission_altitude())
+
+        self._fly_towards(target, avoid_cmd)
+
+        # El yaw se fija DESPUÉS de mover la zanahoria y siempre apuntando al
+        # objetivo. `_move_carrot_horizontal` lo dejaría apuntando al punto de
+        # standoff, que sólo coincide con el objetivo mientras nada perturbe la
+        # trayectoria: un desvío de esquive o un refinamiento del tracker rompen
+        # la colinealidad y, con 90° de campo visual, el objetivo se pierde.
+        self._yaw_setpoint = bearing_between(self._position[:2], self._target_center)
+
+        if distance_2d(self._position[:2], standoff) <= self.get_parameter(
+                'acceptance_radius').value:
+            self._orbit.start(self._target_center, self._position[:2])
+            self._enter(MissionStatus.STATE_ORBIT,
+                        f'orbitando #{self._target.id} en {self._orbit.faces} caras')
+
+    def _step_orbit(self):
+        """Rodear el objetivo parando en cada cara.
+
+        El centro quedó latcheado al entrar y no se toca: un tracker que tiembla
+        un metro movería el círculo bajo el dron 20 veces por segundo. Como
+        efecto secundario, perder el objetivo a mitad de maniobra deja de
+        importar — la geometría se termina igual.
+        """
+        self._move_carrot_vertical(-self._mission_altitude())
+
+        # El ángulo sólo avanza si el dron viene siguiendo la referencia. Si se
+        # trabara y theta siguiera integrando, el recorte de `max_lead` pondría
+        # la zanahoria sobre una cuerda del círculo — y con suficiente atraso,
+        # sobre el objetivo.
+        tracking_ok = (distance_2d(self._position[:2], self._carrot[:2])
+                       < self.get_parameter('inspect.max_lead').value)
+
+        cmd = self._orbit.update(
+            self._now_sec(), self._dt, self._position[:2],
+            math.hypot(self._velocity[0], self._velocity[1]), tracking_ok)
+
+        self._carrot[0], self._carrot[1] = cmd.carrot_ne
+        self._enforce_min_standoff()
+        self._clamp_lead()
+
+        # El yaw sigue al objetivo vivo mientras la pista esté fresca; si no,
+        # al centro latcheado, que es donde el objetivo estaba la última vez.
+        self._yaw_setpoint = bearing_between(self._position[:2], self._live_target_center())
+        self._message = cmd.reason
+
+        if cmd.done:
+            self._enter(MissionStatus.STATE_SEARCH,
+                        f'#{self._target.id} inspeccionado: buscando el próximo')
+            self._hold_anchor = (self._position[0], self._position[1])
+            self._search_swept = 0.0
+            self._target = None
+
+    def _refresh_target_center(self):
+        """Actualiza el centro con la mejor estimación mientras aún no orbitamos."""
+        for target in self._fresh_targets():
+            if target.id == self._target.id:
+                self._target = target
+                self._target_center = (target.position.x, target.position.y)
+                return
+
+    def _live_target_center(self):
+        for target in self._fresh_targets():
+            if self._target is not None and target.id == self._target.id and target.visible:
+                return (target.position.x, target.position.y)
+        return self._target_center
+
+    def _enforce_min_standoff(self):
+        """Piso duro: nunca acercar la referencia más que esto al objetivo.
+
+        La distancia sale del alto de la caja, y todos sus modos de falla
+        (oclusión, alguien agachado, una altura mal cargada en la tabla) fallan
+        para el mismo lado: hacen creer que el objetivo está MÁS LEJOS. Sin un
+        piso independiente de la visión, ese error se realimenta hasta el choque.
+        """
+        if self._target_center is None:
+            return
+        floor = self.get_parameter('inspect.min_standoff').value
+        distance = distance_2d(self._carrot[:2], self._target_center)
+        if distance >= floor or distance < 1e-6:
+            return
+        bearing = bearing_between(self._target_center, self._carrot[:2])
+        self._carrot[0] = self._target_center[0] + floor * math.cos(bearing)
+        self._carrot[1] = self._target_center[1] + floor * math.sin(bearing)
 
     # ------------------------------------------------------------------
     # Evasión
     # ------------------------------------------------------------------
+    def _active_goal(self):
+        """Hacia dónde apunta la misión ahora mismo, según el estado.
+
+        Existe para que nadie indexe `self._waypoints[self._wp_index]` derecho:
+        el índice se pasa del final de la lista al agotarse los puntos de
+        búsqueda, y un IndexError acá tira abajo el timer de control entero.
+        """
+        if self._state == MissionStatus.STATE_RETURN and self._home is not None:
+            return (self._home[0], self._home[1], self._carrot[2])
+        if self._state in INSPECT_STATES and self._target_center is not None:
+            return (self._target_center[0], self._target_center[1], self._carrot[2])
+        if not self._waypoints:
+            return tuple(self._carrot)
+        return self._waypoints[min(self._wp_index, len(self._waypoints) - 1)]
+
     def _evaluate_avoidance(self):
+        # ORBIT y SEARCH quedan fuera del planificador a propósito. Es un
+        # algoritmo tipo *bug*: congela el rumbo con el que chocó y después
+        # avanza `bypass_distance` sobre ese mismo rumbo para pasar el borde del
+        # obstáculo. Sobre un círculo eso significa derrapar perpendicular a una
+        # recta que no tiene nada que ver y después cruzar tres metros justo por
+        # encima del objetivo. En esos estados queda sólo el freno de emergencia
+        # frontal de `_step_flight`.
         if not self._avoid_enabled or self._state not in (
-                MissionStatus.STATE_NAVIGATE, MissionStatus.STATE_AVOID, MissionStatus.STATE_RETURN):
+                MissionStatus.STATE_NAVIGATE, MissionStatus.STATE_AVOID,
+                MissionStatus.STATE_RETURN, MissionStatus.STATE_APPROACH):
             self._avoid_active = False
             return None
 
@@ -535,8 +1114,7 @@ class MissionNode(Node):
             return None
         self._sensor_loss_warned = False
 
-        target = (self._waypoints[self._wp_index] if self._state != MissionStatus.STATE_RETURN
-                  else (self._home[0], self._home[1], self._carrot[2]))
+        target = self._active_goal()
         bearing = bearing_between(self._position[:2], target[:2])
         cmd = self._planner.update(now, self._position[:2], bearing, self._monitor)
 
@@ -547,6 +1125,8 @@ class MissionNode(Node):
         if cmd.failed:
             on_failure = self.get_parameter('avoid.on_failure').value
             self.get_logger().error(f'la maniobra de esquive no prosperó: {cmd.reason}')
+            self.get_logger().error(
+                f'  lecturas crudas: {self._monitor.debug_snapshot(now)}')
             self._planner.reset()
             self._avoid_active = False
             if on_failure == 'return' and self._state != MissionStatus.STATE_RETURN:
@@ -558,6 +1138,8 @@ class MissionNode(Node):
 
         if cmd.active and self._state == MissionStatus.STATE_NAVIGATE:
             self._enter(MissionStatus.STATE_AVOID, cmd.reason)
+            self.get_logger().warn(
+                f'  lecturas crudas al entrar a AVOID: {self._monitor.debug_snapshot(now)}')
         elif not cmd.active and self._state == MissionStatus.STATE_AVOID:
             self._enter(MissionStatus.STATE_NAVIGATE, f'rumbo al waypoint {self._wp_index}')
         elif cmd.active:
@@ -732,6 +1314,18 @@ class MissionNode(Node):
         msg.detour_lateral = float(self._avoid_lateral)
         msg.avoid_reason = self._avoid_reason
 
+        msg.target_id = int(self._target.id) if self._target is not None else -1
+        msg.target_class = self._target.class_id if self._target is not None else ''
+        # NaN y no cero cuando no hay objetivo: cero sería una distancia válida y
+        # Foxglove la dibujaría como si el dron estuviera encima de algo.
+        msg.target_distance = NAN
+        if self._position is not None and self._target_center is not None:
+            msg.target_distance = float(distance_2d(self._position[:2], self._target_center))
+        msg.orbit_face = int(self._orbit.face_index)
+        msg.orbit_faces = int(self._orbit.faces)
+        msg.targets_known = len(self._fresh_targets())
+        msg.targets_inspected = len(self._inspected_ids)
+
         self.pub_status.publish(msg)
 
 
@@ -754,10 +1348,17 @@ def main(args=None):
     node = MissionNode()
     try:
         rclpy.spin(node)
-    except (KeyboardInterrupt, rclpy.executors.ExternalShutdownException):
-        # Las dos son la misma situación (Ctrl-C) según quién atienda la señal;
-        # en ambos casos hay que bajar el dron antes de irse.
+    except BaseException as exc:
+        # Ctrl-C llega como KeyboardInterrupt o como ExternalShutdownException
+        # según quién atienda la señal, pero se atrapa cualquier cosa a
+        # propósito: si el nodo se muere por un motivo que no previmos, el dron
+        # sigue armado en el aire igual y hay que bajarlo. Con un `except` más
+        # angosto, un error inesperado se lo deja a PX4 y su failsafe, que según
+        # la configuración puede disparar un RTL inesperado.
         node.land_on_shutdown()
+        if not isinstance(exc, (KeyboardInterrupt,
+                                rclpy.executors.ExternalShutdownException)):
+            raise   # un Ctrl-C es una salida normal; cualquier otra cosa hay que verla
     finally:
         node.destroy_node()
         if rclpy.ok():

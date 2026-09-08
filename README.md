@@ -216,6 +216,14 @@ objetos, o un modelo propio entrenado con formas), ver
 pip install --break-system-packages ultralytics
 ```
 
+### Seguimiento e inspección de objetivos
+
+Para que el dron busque personas u objetos en el mapa, se acerque a cada uno y lo
+rodee parando en sus cuatro caras, ver
+[docs/seguimiento-e-inspeccion.md](docs/seguimiento-e-inspeccion.md). Se arranca con
+`/mission/inspect` en vez de `/mission/start`, y se puede probar entero sin Unreal
+ni GPU con el `fake_px4` del paquete.
+
 Para parar todo (sin volver a levantarlo):
 ```sh
 ./stop_sim.sh

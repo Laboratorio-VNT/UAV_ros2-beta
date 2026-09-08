@@ -17,5 +17,8 @@ pkill -9 -f "camera_bridge" 2>/dev/null || true
 pkill -9 -f "parameter_bridge" 2>/dev/null || true
 pkill -9 -f "airsim_node" 2>/dev/null || true
 pkill -9 -f "yolo_detector" 2>/dev/null || true
+pkill -9 -f "target_tracker" 2>/dev/null || true
+# mission_node NO se mata acá a propósito: con -9 no corre su land_on_shutdown()
+# y el dron se quedaría armado. Cerralo con Ctrl-C en su panel.
 
 echo "✅ Todo parado."

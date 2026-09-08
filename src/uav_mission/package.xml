@@ -12,6 +12,8 @@
   <depend>uav_msgs</depend>
   <depend>sensor_msgs</depend>
   <depend>std_srvs</depend>
+  <!-- fake_px4 publica detecciones falsas para probar la inspección sin Unreal -->
+  <depend>vision_msgs</depend>
 
   <test_depend>ament_copyright</test_depend>
   <test_depend>ament_flake8</test_depend>

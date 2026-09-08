@@ -3,7 +3,7 @@
 <package format="3">
   <name>uav_perception</name>
   <version>0.1.0</version>
-  <description>Detección de objetos con YOLO sobre la cámara del dron (Unreal/Cosys-AirSim), publicada para Foxglove.</description>
+  <description>Detección de objetos con YOLO sobre la cámara del dron (Unreal/Cosys-AirSim) y seguimiento de objetivos en coordenadas del mundo.</description>
   <maintainer email="uavinformaticaignacio@gmail.com">ignacio</maintainer>
   <license>MIT</license>
 
@@ -12,6 +12,9 @@
   <depend>vision_msgs</depend>
   <depend>std_msgs</depend>
   <depend>cv_bridge</depend>
+  <!-- target_tracker: pose de PX4 y publicación de objetivos -->
+  <depend>px4_msgs</depend>
+  <depend>uav_msgs</depend>
 
   <!-- ultralytics y torch NO se instalan por rosdep: ver docs/yolo-deteccion.md -->
 

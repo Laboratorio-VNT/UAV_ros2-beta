@@ -39,6 +39,7 @@ pkill -9 -f "foxglove_bridge" 2>/dev/null || true
 pkill -9 -f "robot_state_publisher" 2>/dev/null || true
 pkill -9 -f "airsim_node" 2>/dev/null || true
 pkill -9 -f "yolo_detector" 2>/dev/null || true
+pkill -9 -f "target_tracker" 2>/dev/null || true
 sleep 2
 echo "✅ Limpieza completa."
 echo ""
@@ -128,6 +129,18 @@ tmux send-keys -t "$PANE_RSP" "cd $WS_DIR && source install/setup.bash && sleep 
 if [ "${YOLO:-1}" != "0" ]; then
   PANE_YOLO=$(tmux split-window -v -t "$PANE_RSP" -P -F '#{pane_id}')
   tmux send-keys -t "$PANE_YOLO" "cd $WS_DIR && source install/setup.bash && sleep 15 && ros2 launch uav_perception yolo.launch.py" C-m
+
+  # Panel: target_tracker (detecciones 2D -> objetivos en NED).
+  #
+  # Va colgado de YOLO porque sin /yolo/detections no tiene nada que hacer, y
+  # arranca un poco después para no competir con la carga del modelo. Es el que
+  # alimenta la misión de inspección (/mission/inspect); si no lo levantás, el
+  # resto del stack funciona igual.
+  # Se puede desactivar con: TRACKER=0 ./launch_sim_unreal.sh
+  if [ "${TRACKER:-1}" != "0" ]; then
+    PANE_TRACKER=$(tmux split-window -v -t "$PANE_YOLO" -P -F '#{pane_id}')
+    tmux send-keys -t "$PANE_TRACKER" "cd $WS_DIR && source install/setup.bash && sleep 18 && ros2 launch uav_perception tracker.launch.py" C-m
+  fi
 fi
 
 tmux select-layout -t $SESSION:nodos tiled

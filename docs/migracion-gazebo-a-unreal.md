@@ -179,7 +179,10 @@ Contenido mínimo para este stack:
                     "SensorType": 1,
                     "Enabled": true,
                     "PressureFactorSigma": 0.0001825
-                }
+                },
+                "Imu":          { "SensorType": 2, "Enabled": true },
+                "Gps":          { "SensorType": 3, "Enabled": true },
+                "Magnetometer": { "SensorType": 4, "Enabled": true }
             },
             "Parameters": {
                 "NAV_RCL_ACT": 0,
@@ -201,6 +204,11 @@ Contenido mínimo para este stack:
 
 Notas:
 
+- **El bloque `Sensors` reemplaza a los sensores por defecto, no se suma a ellos.** Sin
+  ese bloque, AirSim le da al vehículo `Gps`, `Imu`, `Magnetometer` y `Barometer`. En
+  cuanto declarás uno solo, los otros desaparecen — y sin GPS ni IMU el EKF de PX4 no
+  estima posición y el dron no arma nunca. Por eso los cuatro van explícitos arriba.
+  Verificalo en el log de `airsim_node`: lista uno por uno los sensores que publica.
 - **No agregues `COM_OBL_ACT`** en `Parameters`. Con el target `none_iris`
   (`SYS_AUTOSTART=10016`) tira `Unknown param name`. No es bloqueante, pero mejor sin él.
 - La resolución de cámara impacta fuerte en el rendimiento. AirSim captura por RPC y el
