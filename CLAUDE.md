@@ -54,7 +54,7 @@ ros2 launch uav_mission mission.launch.py
 
 ### No MAVROS — uXRCE-DDS only
 
-PX4 talks to ROS2 exclusively through the Micro XRCE-DDS Agent and the `px4_msgs` submodule (pinned to `release/1.15`, but frequently locally re-synced to whatever firmware is actually running — see README step 5). There is no MAVROS anywhere in this stack. **PX4 versions some uORB topics**, and the firmware currently in use publishes `/fmu/out/vehicle_local_position_v1` and `/fmu/out/vehicle_status_v4` rather than the unversioned names — every subscriber must use the versioned name or it silently receives nothing (the topic exists, `ros2 topic list` shows it, but zero messages ever arrive). Also non-obvious: every subscription to `/fmu/out/*` must use `QoSProfile(reliability=BEST_EFFORT, durability=VOLATILE)` to match PX4's publisher, or the same silent-nothing-arrives failure happens.
+PX4 talks to ROS2 exclusively through the Micro XRCE-DDS Agent and the `px4_msgs` submodule (pinned to `release/1.15`, but frequently locally re-synced to whatever firmware is actually running — see README step 5). There is no MAVROS anywhere in this stack. **PX4 versions some uORB topics**, and the firmware currently in use publishes `/fmu/out/vehicle_local_position_v1` and `/fmu/out/vehicle_status_v1` rather than the unversioned names — every subscriber must use the versioned name or it silently receives nothing (the topic exists, `ros2 topic list` shows it, but zero messages ever arrive). Also non-obvious: every subscription to `/fmu/out/*` must use `QoSProfile(reliability=BEST_EFFORT, durability=VOLATILE)` to match PX4's publisher, or the same silent-nothing-arrives failure happens.
 
 ### Five packages
 

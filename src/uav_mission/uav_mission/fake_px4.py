@@ -108,7 +108,7 @@ class FakePX4(Node):
         qos = QoSProfile(reliability=ReliabilityPolicy.BEST_EFFORT,
                          durability=DurabilityPolicy.VOLATILE,
                          history=HistoryPolicy.KEEP_LAST, depth=5)
-        # _v1/_v4: el firmware real versiona estos dos mensajes
+        # _v1: el firmware real (PX4 v1.17.0) versiona estos dos mensajes
         # (MESSAGE_VERSION en el .msg de px4_msgs) y el bridge uXRCE-DDS los
         # publica con el sufijo. fake_px4 tiene que imitar el nombre real del
         # tópico o esta prueba pasaría aunque mission_node estuviera
@@ -117,7 +117,7 @@ class FakePX4(Node):
         self.pub_pos = self.create_publisher(
             VehicleLocalPosition, '/fmu/out/vehicle_local_position_v1', qos)
         self.pub_status = self.create_publisher(
-            VehicleStatus, '/fmu/out/vehicle_status_v4', qos)
+            VehicleStatus, '/fmu/out/vehicle_status_v1', qos)
         self.pub_attitude = self.create_publisher(
             VehicleAttitude, '/fmu/out/vehicle_attitude', qos)
         self.range_pubs = {

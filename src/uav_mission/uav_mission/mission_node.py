@@ -134,11 +134,12 @@ class MissionNode(Node):
             VehicleCommand, '/fmu/in/vehicle_command', 10)
         self.pub_status = self.create_publisher(MissionStatus, '/mission/status', 10)
 
-        # OJO: el sufijo _v1/_v4 no es un capricho de nombres. PX4 versiona
+        # OJO: el sufijo _v1 no es un capricho de nombres. PX4 versiona
         # cada mensaje uORB con su propio `MESSAGE_VERSION` (ver el .msg en
         # src/px4_msgs), y el bridge uXRCE-DDS publica bajo
         # `<tópico>_v<MESSAGE_VERSION>` en cuanto esa versión es mayor a 0.
-        # VehicleLocalPosition tiene MESSAGE_VERSION=1 y VehicleStatus=4 en el
+        # VehicleLocalPosition y VehicleStatus tienen MESSAGE_VERSION=1 en PX4
+        # v1.17.0 (con main eran 1 y 4), el
         # firmware con el que está sincronizado este submódulo — sin el
         # sufijo el tópico NUNCA llega (no es que llegue vacío: el bridge ni
         # siquiera lo publica ahí). Si resincronizás px4_msgs con otro
@@ -148,7 +149,7 @@ class MissionNode(Node):
             VehicleLocalPosition, '/fmu/out/vehicle_local_position_v1',
             self._on_local_position, px4_qos)
         self.create_subscription(
-            VehicleStatus, '/fmu/out/vehicle_status_v4',
+            VehicleStatus, '/fmu/out/vehicle_status_v1',
             self._on_vehicle_status, px4_qos)
 
         # El tracker publica con QoS por defecto, pero un suscriptor BEST_EFFORT
